@@ -527,13 +527,10 @@ export function applyEvent(state: SessionState, event: GameEvent): void {
       break
     }
     case 'initial_case_opened': {
-      // 与服务端一致：累计开满阈值（默认 5 箱）后随时可提前开箱；offered 阶段视为放弃报价
-      if (table.stage !== 'opening' && table.stage !== 'offered' && table.stage !== 'called') break
-      const need = config.earlyOpenAfter ?? 5
-      const openedCount = table.cases.filter((c) => c.status === 'opened').length
-      if (openedCount < need) break
+      // 以服务端事件为准：该事件只在服务端校验通过后广播，客户端不再用本地开箱计数做二次拦截，
+      // 避免本地少算箱数（漏收 case_opened）时把结算事件吞掉、大屏停在开箱页
       const initial = table.cases.find((c) => c.no === table.initialNo)
-      if (!initial || initial.status !== 'initial') break
+      if (!initial || (initial.status !== 'initial' && initial.status !== 'sealed')) break
       const r = currentRound(table)
       // 与银行家最后一次报价比较结算（包含本轮待决报价或之前轮次最后一次报价）
       const offer = lastOffer(table) ?? 0
