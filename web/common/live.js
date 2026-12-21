@@ -111,6 +111,7 @@ export function createRealtime({ role = 'staff', tableNo = 0, onMessage, onStatu
   let attempts = 0
   let sseMode = false
   let timer = null
+  let lastMsgAt = Date.now()
 
   const status = (on) => onStatus?.(on)
 
@@ -121,89 +122,187 @@ export function createRealtime({ role = 'staff', tableNo = 0, onMessage, onStatu
     } catch {
       return
     }
-    if (msg && typeof msg === 'object') onMessage?.(msg)
+    if (!msg || typeof msg !== 'object') return
+    lastMsgAt = Date.now()
+    if (msg.type === 'pong' || msg.type === 'heartbeat') return
+    onMessage?.(msg)
   }
 
+  const clearReconnect = () => {
+    if (timer) clearTimeout(timer)
+    timer = null
+  }
   const schedule = (ms) => {
     if (stopped) return
-    clearTimeout(timer)
+    clearReconnect()
     timer = setTimeout(connect, ms)
+  }
+  const dropConnections = () => {
+    clearReconnect()
+    if (ws) {
+      const old = ws
+      ws = null
+      old.onopen = old.onmessage = old.onerror = old.onclose = null
+      try {
+        old.close()
+      } catch {
+        /* ignore */
+      }
+    }
+    if (es) {
+      const old = es
+      es = null
+      old.onopen = old.onmessage = old.onerror = null
+      try {
+        old.close()
+      } catch {
+        /* ignore */
+      }
+    }
   }
 
   const connectSse = () => {
     if (stopped) return
     sseMode = true
+    dropConnections()
+    lastMsgAt = Date.now()
     try {
-      es = new EventSource(`/events?${query.toString()}`)
+      const source = new EventSource(`/events?${query.toString()}`)
+      es = source
+      source.onopen = () => {
+        if (es !== source) return
+        lastMsgAt = Date.now()
+        status(true)
+      }
+      source.onmessage = (e) => {
+        if (es !== source) return
+        handle(e.data)
+      }
+      source.onerror = () => {
+        if (es !== source) return
+        status(false)
+        // EventSource 自带重连；被浏览器彻底关闭时手动重建
+        if (source.readyState === 2) {
+          es = null
+          schedule(2000)
+        }
+      }
     } catch {
       schedule(2000)
-      return
     }
-    es.onopen = () => status(true)
-    es.onmessage = (e) => handle(e.data)
-    es.onerror = () => status(false) // EventSource 自带重连
   }
 
   const connect = () => {
     if (stopped) return
     if (sseMode) return connectSse()
+    clearReconnect()
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:'
+    let sock = null
     try {
-      ws = new WebSocket(`${proto}//${location.host}/ws?${query.toString()}`)
+      sock = new WebSocket(`${proto}//${location.host}/ws?${query.toString()}`)
     } catch {
       return connectSse()
     }
-    ws.onopen = () => {
+    ws = sock
+    lastMsgAt = Date.now()
+    sock.onopen = () => {
+      if (ws !== sock) return
       attempts = 0
+      lastMsgAt = Date.now()
       status(true)
-      ws.send(JSON.stringify({ type: 'sync' }))
-    }
-    ws.onmessage = (e) => handle(e.data)
-    ws.onerror = () => {
       try {
-        ws.close()
+        sock.send(JSON.stringify({ type: 'sync' }))
       } catch {
         /* ignore */
       }
     }
-    ws.onclose = () => {
+    sock.onmessage = (e) => {
+      if (ws !== sock) return
+      handle(e.data)
+    }
+    sock.onerror = () => {
+      if (ws !== sock) return
+      try {
+        sock.close()
+      } catch {
+        /* ignore */
+      }
+    }
+    sock.onclose = () => {
+      if (ws !== sock || stopped) return
+      ws = null
       status(false)
-      if (stopped || sseMode) return
       attempts += 1
       if (attempts >= 2) connectSse()
       else schedule(900)
     }
   }
 
-  connect()
+  const reconnectNow = () => {
+    if (stopped) return
+    sseMode = false
+    attempts = 0
+    dropConnections()
+    connect()
+  }
 
-  window.addEventListener('online', () => {
-    if (!stopped) {
-      sseMode = false
-      attempts = 0
+  // 手机锁屏 / 切网后 WebSocket 可能变成“假连接”（onclose 不触发）：定时检查静默时长并强制重连
+  const monitor = setInterval(() => {
+    if (stopped || document.hidden) return
+    const silent = Date.now() - lastMsgAt
+    if (!sseMode) {
+      if (ws && ws.readyState === 1 && silent > 22_000) reconnectNow()
+      else if (!ws && !timer) schedule(800)
+    } else if (es && silent > 45_000) {
+      connectSse()
+    } else if (!es && !timer) {
+      schedule(1200)
+    }
+  }, 5_000)
+
+  // 应用层心跳：服务端回 pong，顺便刷新 lastMsgAt，避免依赖代理层 WS ping 帧
+  const heartbeat = setInterval(() => {
+    if (stopped || document.hidden) return
+    if (!sseMode && ws && ws.readyState === 1) {
       try {
-        es?.close()
+        ws.send(JSON.stringify({ type: 'ping' }))
       } catch {
         /* ignore */
       }
-      connect()
     }
-  })
+  }, 8_000)
+
+  const onVisible = () => {
+    if (document.hidden || stopped) return
+    lastMsgAt = Date.now()
+    if (sseMode || !ws || ws.readyState > 1) reconnectNow()
+    else if (ws.readyState === 1) {
+      try {
+        ws.send(JSON.stringify({ type: 'sync' }))
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+  const onOffline = () => status(false)
+
+  connect()
+
+  window.addEventListener('online', reconnectNow)
+  window.addEventListener('offline', onOffline)
+  document.addEventListener('visibilitychange', onVisible)
+  window.addEventListener('pageshow', onVisible)
 
   return {
     close() {
       stopped = true
-      clearTimeout(timer)
-      try {
-        ws?.close()
-      } catch {
-        /* ignore */
-      }
-      try {
-        es?.close()
-      } catch {
-        /* ignore */
-      }
+      clearInterval(monitor)
+      clearInterval(heartbeat)
+      window.removeEventListener('online', reconnectNow)
+      window.removeEventListener('offline', onOffline)
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('pageshow', onVisible)
+      dropConnections()
     }
   }
 }

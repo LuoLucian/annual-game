@@ -115,7 +115,7 @@ function returnFromAi() {
           :disabled="screenBusy"
           @click="returnFromAi"
         >
-          ← 返回报价页
+          ← 立即返回报价页
         </button>
       </div>
     </div>
@@ -224,7 +224,16 @@ function returnFromAi() {
         </div>
         <div v-if="returnLeft > 0" class="ai-return">
           <span>结论展示中 · 约 <b>{{ returnLeft }}</b> 秒后自动返回主大屏</span>
-          <div class="bar"><i :style="{ width: Math.min(100, (returnLeft / (session.config.aiReturnSec || 15)) * 100) + '%' }"></i></div>
+          <div class="bar"><i :style="{ width: Math.min(100, (returnLeft / (session.config.aiReturnSec || 8)) * 100) + '%' }"></i></div>
+          <button
+            class="ai-return-now"
+            type="button"
+            data-screen-hit="1"
+            :disabled="screenBusy"
+            @click="returnFromAi"
+          >
+            立即返回
+          </button>
         </div>
       </div>
 

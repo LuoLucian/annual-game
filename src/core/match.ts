@@ -510,7 +510,7 @@ export function applyEvent(state: SessionState, event: GameEvent): void {
       const base = table.aiStartedAt ?? now
       state.aiRevealAt = Math.max(state.aiRevealAt, base + aiRevealMs(config))
       // 结论展示完成后自动回主大屏（默认停留 15 秒，可配）
-      state.aiReturnAt = Math.max(state.aiRevealAt, at) + Math.max(3, config.aiReturnSec ?? 15) * 1000
+      state.aiReturnAt = Math.max(state.aiRevealAt, at) + Math.max(3, config.aiReturnSec ?? 8) * 1000
       state.aiReturnTo = state.aiReturnTo && state.aiReturnTo !== 'ai' ? state.aiReturnTo : 'offer'
       state.page = 'ai'
       break

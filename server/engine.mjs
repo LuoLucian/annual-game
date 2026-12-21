@@ -54,7 +54,7 @@ export const DEFAULT_CONFIG = {
   /** AI 计算过程停留时长（秒），默认 5；结论出现前的倒计时 */
   aiRevealSec: 5,
   /** AI 结论展示完自动回主大屏的停留时长（秒），默认 15 */
-  aiReturnSec: 15,
+  aiReturnSec: 8,
   /** 大屏操作模式：默认开启（v1.2.4），后台可随时关闭 */
   screenControl: true,
   /** 大屏操作模式无操作自动关闭（分钟） */
@@ -1229,7 +1229,7 @@ export function applyEvent(state, event) {
       const base = table.aiStartedAt ?? at
       state.aiRevealAt = Math.max(state.aiRevealAt || 0, base + aiRevealMs(config))
       // 结论展示完成后自动回主大屏（默认停留 15 秒，可配）
-      state.aiReturnAt = Math.max(state.aiRevealAt, at) + Math.max(3, config.aiReturnSec ?? 15) * 1000
+      state.aiReturnAt = Math.max(state.aiRevealAt, at) + Math.max(3, config.aiReturnSec ?? 8) * 1000
       state.aiReturnTo = state.aiReturnTo && state.aiReturnTo !== 'ai' ? state.aiReturnTo : 'offer'
       state.page = 'ai'
       return { ok: true }
@@ -1469,7 +1469,7 @@ export function adminSession(state) {
       offerLimit: c.offerLimit ?? 2,
       maxRevisionsPerOffer: c.maxRevisionsPerOffer ?? 1,
       aiRevealSec: c.aiRevealSec ?? 5,
-      aiReturnSec: c.aiReturnSec ?? 15,
+      aiReturnSec: c.aiReturnSec ?? 8,
       screenIdleMin: c.screenIdleMin ?? 10,
       reopenPerVersion: c.reopenPerVersion ?? 1,
       quoteSec: c.quoteSec ?? 30
@@ -1596,7 +1596,7 @@ export function tableView(state, tableNo) {
       offerLimit: state.config.offerLimit ?? 2,
       maxRevisionsPerOffer: state.config.maxRevisionsPerOffer ?? 1,
       aiRevealSec: state.config.aiRevealSec ?? 5,
-      aiReturnSec: state.config.aiReturnSec ?? 15,
+      aiReturnSec: state.config.aiReturnSec ?? 8,
       aiPerTable: state.config.aiPerTable ?? 1,
       reopenPerVersion: state.config.reopenPerVersion ?? 1
     },

@@ -311,7 +311,7 @@ function renderConfigSummary() {
       <tr><th>初始银行家奖金池</th><td>${money(c.leaderInitialPool)}</td><th>每桌 AI</th><td>${c.aiPerTable} 次</td></tr>
       <tr><th>每轮报价上限</th><td>${c.offerLimit ?? 2} 次</td><th>每次报价可改价</th><td>${c.maxRevisionsPerOffer ?? 1} 次</td></tr>
       <tr><th>同一报价重开投票</th><td>${c.reopenPerVersion ?? 1} 次 / 版本</td><th>大屏操作模式</th><td>默认开启，后台可手动关闭</td></tr>
-      <tr><th>AI 分析时长</th><td>${c.aiRevealSec ?? 5} 秒后揭晓结论</td><th>AI 结论停留</th><td>${c.aiReturnSec ?? 15} 秒后自动回主大屏</td></tr>
+      <tr><th>AI 分析时长</th><td>${c.aiRevealSec ?? 5} 秒后揭晓结论</td><th>AI 结论停留</th><td>${c.aiReturnSec ?? 8} 秒后自动回主大屏</td></tr>
       <tr><th>提前开箱阈值</th><td>累计开满 ${c.earlyOpenAfter ?? 5} 箱</td><td colspan="2"></td></tr>
       <tr><th>12 箱金额档位</th><td colspan="3">${c.caseAmounts.map((a) => fmtYuan(a.amount)).join(' / ')}<br /><span class="muted">档位集合，洗牌分配后不显示箱号对应金额</span></td></tr>
     </table></div>`
@@ -328,7 +328,7 @@ function fillConfigForm() {
   $('cfgMaxRev').value = c.maxRevisionsPerOffer ?? 1
   $('cfgReopen').value = c.reopenPerVersion ?? 1
   $('cfgAiReveal').value = c.aiRevealSec ?? 5
-  $('cfgAiReturn').value = c.aiReturnSec ?? 15
+  $('cfgAiReturn').value = c.aiReturnSec ?? 8
   $('cfgPool').value = c.leaderInitialPool / 100
   $('cfgCap').value = c.leaderPoolCap == null ? '' : c.leaderPoolCap / 100
   $('cfgName').value = S.session.name ?? ''

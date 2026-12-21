@@ -1042,13 +1042,17 @@ if (tableNo) {
       if (on) refresh()
     }
   })
+  // 前台每 4 秒主动对一次状态：即使手机锁屏/切网导致推送假连接，也能自动追上最新报价与场次
   setInterval(() => {
-    if (!online) refresh()
-    else flushPending()
-  }, 5000)
+    if (document.hidden) return
+    if (!pending) refresh()
+    flushPending()
+  }, 4000)
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) refresh()
   })
+  window.addEventListener('pageshow', () => refresh())
+  window.addEventListener('online', () => refresh())
 }
 
 startVersionWatch()

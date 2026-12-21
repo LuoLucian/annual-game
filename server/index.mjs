@@ -1049,7 +1049,7 @@ const server = http.createServer(async (req, res) => {
         offerLimit: s.config.offerLimit ?? 2,
         maxRevisionsPerOffer: s.config.maxRevisionsPerOffer ?? 1,
         aiRevealSec: s.config.aiRevealSec ?? 5,
-        aiReturnSec: s.config.aiReturnSec ?? 15,
+        aiReturnSec: s.config.aiReturnSec ?? 8,
         quoteSec: s.config.quoteSec ?? 30,
         serverNow: Date.now(),
         table: {
@@ -1461,7 +1461,7 @@ const server = http.createServer(async (req, res) => {
           reopenPerVersion: Number(body.reopenPerVersion ?? 1),
           screenIdleMin: Number(body.screenIdleMin ?? 10),
           aiRevealSec: Number(body.aiRevealSec ?? 5),
-          aiReturnSec: Number(body.aiReturnSec ?? 15),
+          aiReturnSec: Number(body.aiReturnSec ?? 8),
           leaderPoolCap: body.leaderPoolCap == null || body.leaderPoolCap === '' ? null : toCents(body.leaderPoolCap),
           amountMode: body.amountMode === 'budget' ? 'budget' : 'fixed',
           totalBudget: Math.max(0, toCents(body.totalBudget ?? 0) || 0),
@@ -1816,7 +1816,14 @@ const server = http.createServer(async (req, res) => {
       const initial =
         role === 'staff' ? staffPayload(tableNo) : role === 'banker' ? bankerSignal() : screenSnapshot()
       res.write(`data: ${JSON.stringify({ ...initial, serverTime: Date.now() })}\n\n`)
-      const ping = setInterval(() => res.write(': ping\n\n'), 20_000)
+      // 每 15 秒发一条可见的 pong 数据，手机端据此判断连接是否还活着
+      const ping = setInterval(() => {
+        try {
+          res.write(`data: ${JSON.stringify({ type: 'pong', serverTime: Date.now() })}\n\n`)
+        } catch {
+          /* 连接已断开，交给 close 事件清理 */
+        }
+      }, 15_000)
       req.on('close', () => {
         clearInterval(ping)
         sseClients.delete(client)
@@ -1851,11 +1858,16 @@ server.on('upgrade', (req, socket, head) => {
   }
   wss.handleUpgrade(req, socket, head, (ws) => {
     const client = { ws, role, tableNo }
+    ws.isAlive = true
     wsClients.add(client)
     if (role === 'staff') send(ws, staffPayload(tableNo))
     else if (role === 'banker') send(ws, bankerSignal())
     else send(ws, screenSnapshot())
+    ws.on('pong', () => {
+      ws.isAlive = true
+    })
     ws.on('message', (raw) => {
+      ws.isAlive = true
       let msg = null
       try {
         msg = JSON.parse(String(raw))
@@ -1875,6 +1887,33 @@ server.on('upgrade', (req, socket, head) => {
     ws.on('error', () => wsClients.delete(client))
   })
 })
+
+/** WebSocket 心跳：手机切网/锁屏后留下的半开连接会被及时清理，客户端随后自动重连拿快照 */
+setInterval(() => {
+  wsClients.forEach((client) => {
+    const ws = client.ws
+    if (!ws || ws.isAlive === false) {
+      wsClients.delete(client)
+      try {
+        ws?.terminate()
+      } catch {
+        /* ignore */
+      }
+      return
+    }
+    ws.isAlive = false
+    try {
+      ws.ping()
+    } catch {
+      wsClients.delete(client)
+      try {
+        ws.terminate()
+      } catch {
+        /* ignore */
+      }
+    }
+  })
+}, 15_000)
 
 /* -------------------------------- 定时校正 -------------------------------- */
 

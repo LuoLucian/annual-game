@@ -41,7 +41,7 @@ export const DEFAULT_CONFIG: SessionConfig = {
   offerLimit: 2,
   maxRevisionsPerOffer: 1,
   aiRevealSec: 5,
-  aiReturnSec: 15
+  aiReturnSec: 8
 }
 
 /** 可开局箱子总数 = 12 档 − 1 个初始箱 = 11 */

@@ -506,11 +506,11 @@
 .ai-conclusion .conf { font-size: 16px; color: var(--ink-2); }
 .ai-conclusion .why p { font-size: 21px; font-weight: 500; color: #eaf7fa; }
 .ai-return {
-  grid-column: 1 / -1; display: flex; align-items: center; gap: 18px;
+  grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 12px 18px;
   margin-top: 2px; font-size: 14px; letter-spacing: 1px; color: rgba(190, 240, 248, .78);
 }
 .ai-return b { color: var(--ai); font-family: var(--f-num); font-size: 18px; }
-.ai-return .bar { flex: 1; height: 4px; border-radius: 2px; background: rgba(98, 215, 232, .16); overflow: hidden; }
+.ai-return .bar { flex: 1; min-width: 180px; height: 4px; border-radius: 2px; background: rgba(98, 215, 232, .16); overflow: hidden; }
 .ai-return .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--ai), rgba(98, 215, 232, .5)); transition: width .4s linear; }
 .ai-foot { justify-content: center; }
 .ai-foot .disclaimer { margin-left: 0; }
@@ -1239,7 +1239,19 @@
   position: relative; overflow: hidden; display: flex; flex-direction: column;
   align-items: center; justify-content: center; text-align: center;
   padding: 26px 34px; border-radius: 18px; border: 1px solid transparent;
+  transition: opacity .9s ease, filter .9s ease, border-color .9s ease, box-shadow .9s ease;
 }
+.so-card > * { position: relative; z-index: 2; transition: color .9s ease, text-shadow .9s ease, opacity .9s ease, background .9s ease, box-shadow .9s ease; }
+/* 初始箱获得时的绿色高亮底色：用叠层淡入，实现从初始红色到高亮的平滑过渡 */
+.so-card.src-case::before {
+  content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  border-radius: inherit;
+  background:
+    radial-gradient(120% 90% at 50% 0%, rgba(46, 211, 154, .3), transparent 62%),
+    linear-gradient(160deg, rgba(10, 46, 37, .96), rgba(8, 22, 19, .98));
+  opacity: 0; transition: opacity .9s ease;
+}
+.so-card.src-case.won::before { opacity: 1; }
 .so-card::after {
   content: ''; position: absolute; left: 8%; right: 8%; bottom: 20px; height: 1px;
   background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .16), transparent);
@@ -1284,19 +1296,17 @@
 }
 .so-card.offer.won .so-v, .so-card.src-case.won .so-v { color: #d8fff2; text-shadow: 0 0 56px rgba(46, 211, 154, .58), 0 8px 22px rgba(0, 0, 0, .45); }
 .so-card.offer.won .so-k, .so-card.src-case.won .so-k { color: #8ff5d0; }
-.so-card.src-case.won { background: radial-gradient(120% 90% at 50% 0%, rgba(46, 211, 154, .26), transparent 62%), linear-gradient(160deg, rgba(10, 46, 37, .95), rgba(8, 22, 19, .98)); }
+.so-card.src-case.won { border-color: rgba(124, 240, 193, .88); }
 .so-card.src-case.won .so-sub { color: rgba(206, 255, 238, .74); }
 .so-card.src-case.won .so-badge { color: #06210f; background: linear-gradient(120deg, #7cf0c1, #2ed39a); box-shadow: 0 4px 14px rgba(46, 211, 154, .28); }
 .so-card.offer.lost, .so-card.src-case.lost {
   opacity: .38; filter: grayscale(.55) brightness(.82);
   border-color: rgba(255, 128, 143, .24);
-  background: linear-gradient(160deg, rgba(40, 12, 16, .92), rgba(16, 6, 8, .97));
   box-shadow: 0 20px 52px rgba(0, 0, 0, .34), inset 0 1px 0 rgba(255, 200, 204, .08);
 }
 .so-card.offer.lost .so-v, .so-card.src-case.lost .so-v { text-shadow: none; }
 .so-card.offer.lost .so-top, .so-card.offer.lost .so-sub,
 .so-card.src-case.lost .so-top, .so-card.src-case.lost .so-sub { opacity: .78; }
-.so-card.offer.lost .so-badge, .so-card.src-case.lost .so-badge { color: #f3d6d9; background: rgba(255, 255, 255, .08); box-shadow: none; }
 .so-badge.win { box-shadow: 0 4px 18px rgba(46, 211, 154, .4), 0 0 0 1px rgba(255, 255, 255, .28) inset; }
 .settle-single { position: relative; overflow: hidden; }
 .settle-single.won {
@@ -1644,23 +1654,30 @@
   100% { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-/* AI 分析页：右上角返回按钮（员工侧分析可随时返回报价页） */
+/* AI 分析页：手动返回按钮（右上角常驻 + 结论倒计时旁快捷返回） */
 .ai-head-right { display: flex; align-items: center; gap: 18px; }
 .ai-back-btn {
   display: inline-flex; align-items: center; gap: 6px; flex: none;
-  min-height: 40px; padding: 0 18px; border-radius: 999px; cursor: pointer;
-  font-family: var(--f-sans); font-size: 15px; font-weight: 600; letter-spacing: 1.5px;
-  color: var(--gold-100); border: 1px solid rgba(240, 201, 122, .55);
-  background: linear-gradient(165deg, rgba(96, 28, 26, .82), rgba(34, 10, 12, .88));
-  box-shadow: 0 8px 24px rgba(0, 0, 0, .32), inset 0 1px 0 rgba(255, 235, 200, .12);
-  transition: border-color .2s, background .2s, transform .2s;
+  min-height: 44px; padding: 0 22px; border-radius: 999px; cursor: pointer;
+  font-family: var(--f-sans); font-size: 16px; font-weight: 800; letter-spacing: 1.5px;
+  color: #2a1304; border: 1px solid rgba(255, 246, 214, .95);
+  background: linear-gradient(160deg, #fff0c9, #f0c97a 56%, #d09a45);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .34), 0 0 22px rgba(240, 201, 122, .34), inset 0 1px 0 rgba(255, 255, 255, .65);
+  transition: transform .2s, filter .2s, opacity .2s;
 }
-.ai-back-btn:hover:not(:disabled) {
-  border-color: var(--gold-100);
-  background: linear-gradient(165deg, rgba(128, 38, 34, .9), rgba(48, 14, 16, .92));
-  transform: translateY(-1px);
-}
+.ai-back-btn:hover:not(:disabled) { filter: brightness(1.08); transform: translateY(-1px); }
 .ai-back-btn:disabled { opacity: .55; cursor: default; }
+.ai-return-now {
+  flex: none; appearance: none; cursor: pointer;
+  min-height: 44px; padding: 0 22px; border-radius: 999px;
+  font-family: var(--f-sans); font-size: 16px; font-weight: 800; letter-spacing: 1.5px;
+  color: #2a1304; border: 1px solid rgba(255, 246, 214, .95);
+  background: linear-gradient(160deg, #fff0c9, #f0c97a 56%, #d09a45);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .34), inset 0 1px 0 rgba(255, 255, 255, .65);
+  transition: transform .2s, filter .2s, opacity .2s;
+}
+.ai-return-now:hover:not(:disabled) { filter: brightness(1.08); transform: translateY(-1px); }
+.ai-return-now:disabled { opacity: .55; cursor: default; }
 
 /* 完整一轮后的开箱页：展示银行家 AI 剩余提示次数（报价/投票阶段不展示） */
 .banker-ai-chip {

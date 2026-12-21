@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { session, table } from '../store'
 import { screenAction, screenBusy } from '../core/actions'
 import { fmtAmount, fmtSignedMoney, pad2 } from '../core/money'
@@ -90,14 +90,35 @@ const bankerNote = computed(() => {
 const reduceMotion =
   typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 const introPhase = ref<'charge' | 'open' | 'done'>(reduceMotion ? 'done' : 'charge')
+/** 对比揭晓：双卡先以各自初始颜色出现，稍后获得方高亮、未获得方暗化 */
+const resolved = ref(false)
 let introOpenTimer: ReturnType<typeof setTimeout> | null = null
 let introDoneTimer: ReturnType<typeof setTimeout> | null = null
+let resolveTimer: ReturnType<typeof setTimeout> | null = null
 function clearIntroTimers() {
   if (introOpenTimer) clearTimeout(introOpenTimer)
   if (introDoneTimer) clearTimeout(introDoneTimer)
   introOpenTimer = null
   introDoneTimer = null
 }
+watch(
+  introPhase,
+  (phase) => {
+    if (resolveTimer) {
+      clearTimeout(resolveTimer)
+      resolveTimer = null
+    }
+    if (phase === 'done') {
+      resolveTimer = setTimeout(() => {
+        resolveTimer = null
+        resolved.value = true
+      }, 650)
+    } else {
+      resolved.value = false
+    }
+  },
+  { immediate: true }
+)
 function skipIntro() {
   clearIntroTimers()
   audio.play('click')
@@ -118,7 +139,10 @@ onMounted(() => {
     introPhase.value = 'done'
   }, 3650)
 })
-onUnmounted(clearIntroTimers)
+onUnmounted(() => {
+  clearIntroTimers()
+  if (resolveTimer) clearTimeout(resolveTimer)
+})
 </script>
 
 <template>
@@ -177,10 +201,10 @@ onUnmounted(clearIntroTimers)
 
       <!-- 成交 / 不成交打开初始箱：同一套双卡对比布局，只是获得方不同 -->
       <div v-if="useFaceoff" class="settle-faceoff">
-        <div class="so-card offer" :class="isDeal ? 'won' : 'lost'">
+        <div class="so-card offer" :class="resolved ? (isDeal ? 'won' : 'lost') : ''">
           <div class="so-top">
             <span class="so-k">{{ isDeal ? '本桌获得 · 成交金额' : '银行家报价' }}</span>
-            <span class="so-badge" :class="{ win: isDeal }">{{ isDeal ? '✓ 银行家报价' : '✕ 未获得 · 未领取' }}</span>
+            <span class="so-badge" :class="{ win: resolved && isDeal }">{{ isDeal ? '✓ 银行家报价' : '✕ 未获得 · 未领取' }}</span>
           </div>
           <div class="so-v"><span class="cur">¥</span>{{ fmtAmount(st.bankerOffer) }}</div>
           <div class="so-sub">
@@ -198,10 +222,10 @@ onUnmounted(clearIntroTimers)
           <span class="so-diff-note" :class="faceClass">{{ faceSummary }}</span>
         </div>
 
-        <div class="so-card src-case" :class="isDeal ? 'lost' : 'won'">
+        <div class="so-card src-case" :class="resolved ? (isDeal ? 'lost' : 'won') : ''">
           <div class="so-top">
             <span class="so-k">{{ isDeal ? '初始箱金额' : '本桌获得 · 初始箱金额' }}</span>
-            <span class="so-badge" :class="{ win: !isDeal }">{{ isDeal ? '✕ 未获得 · 未领取' : '✓ 初始箱金额' }}</span>
+            <span class="so-badge" :class="{ win: resolved && !isDeal }">{{ isDeal ? '✕ 未获得 · 未领取' : '✓ 初始箱金额' }}</span>
           </div>
           <div class="so-v"><span class="cur">¥</span>{{ fmtAmount(st.caseAmount) }}</div>
           <div class="so-sub">
