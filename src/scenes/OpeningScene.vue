@@ -67,7 +67,31 @@ function playOpen(no: number) {
   )
 }
 
-onUnmounted(() => timers.forEach(clearTimeout))
+const canCall = computed(
+  () =>
+    !settled.value &&
+    t.value.stage === 'opening' &&
+    opened.value >= firstNeed.value &&
+    (t.value.offerLeft ?? 0) > 0
+)
+const showQuoteUnlock = ref(false)
+let unlockTimer: ReturnType<typeof setTimeout> | null = null
+function triggerQuoteUnlock() {
+  showQuoteUnlock.value = true
+  if (unlockTimer) clearTimeout(unlockTimer)
+  unlockTimer = setTimeout(() => {
+    showQuoteUnlock.value = false
+    unlockTimer = null
+  }, 4200)
+}
+watch(opened, (now, before) => {
+  if (now >= firstNeed.value && before < firstNeed.value && canCall.value) triggerQuoteUnlock()
+})
+
+onUnmounted(() => {
+  timers.forEach(clearTimeout)
+  if (unlockTimer) clearTimeout(unlockTimer)
+})
 
 /** 大屏点击开箱：第一次点击弹确认层（写明不可撤销），第二次点击确认后提交 */
 const canOpen = computed(
@@ -114,6 +138,7 @@ watch(
         </template>
         <template v-else>
           <span class="round-chip">已开 <b>{{ opened }}</b> / {{ totalOpenable }} 箱</span>
+          <span v-if="canCall" class="quote-ready-chip"><i></i>银行家可开始报价</span>
           &nbsp; 剩余 {{ remaining.length }} 箱
           <template v-if="called">&nbsp; · 银行家已叫停，正在报价</template>
           <template v-else-if="canOpen">&nbsp; · 点箱子后需再确认一次</template>
@@ -132,27 +157,25 @@ watch(
             <div class="k">初 始 箱 · {{ settled ? '已 揭 晓' : '已 锁 定' }}</div>
             <div class="v"><b>#{{ pad2(t.initialNo ?? 0) }}</b>{{ settled ? `¥${fmtAmount(t.settle?.caseAmount ?? 0)} · 员工已选` : '金额保密 · 结算时揭晓' }}</div>
           </div>
-          <div class="lock">
-            <b>{{ settled ? '本桌已结算' : '不参与本轮开箱' }}</b>
-            {{ settled ? '初始箱金额已公开' : '无论成交还是继续开箱，结算时公开' }}
-          </div>
-        </div>
-
-        <div v-if="canOpenInitial" class="early-open-bar">
-          <div class="eob-text">
-            <b>已开满 {{ need }} 箱 · 可开启自己的箱子</b>
-            <span>开启初始箱 #{{ pad2(t.initialNo ?? 0) }} 并按箱内金额结算，立即结束本桌</span>
-          </div>
           <button
-            class="early-open-btn"
+            v-if="canOpenInitial"
+            class="own-case-btn"
             type="button"
             data-screen-hit="1"
             :disabled="screenBusy"
             @click="openInitial"
           >
-            开启自己的箱子
-            <small>结束本桌</small>
+            <span class="ocb-icon">✦</span>
+            <span class="ocb-text">
+              <b>开启自己的箱子</b>
+              <small>已开满 {{ need }} 箱 · 初始箱 #{{ pad2(t.initialNo ?? 0) }} 按箱内金额结算</small>
+            </span>
+            <span class="ocb-arrow">→</span>
           </button>
+          <div v-else class="lock">
+            <b>{{ settled ? '本桌已结算' : '不参与本轮开箱' }}</b>
+            {{ settled ? '初始箱金额已公开' : '无论成交还是继续开箱，结算时公开' }}
+          </div>
         </div>
 
         <div class="open-grid">
@@ -236,6 +259,19 @@ watch(
         </div>
       </aside>
     </div>
+
+    <Transition name="unlock-pop">
+      <div v-if="showQuoteUnlock && !called && !settled" class="quote-unlock" role="status" aria-live="polite">
+        <div class="qu-shine"></div>
+        <div class="qu-orn">✦</div>
+        <div class="qu-body">
+          <span class="qu-tag">前 {{ firstNeed }} 箱已开</span>
+          <strong class="qu-title">银行家可开始报价</strong>
+          <span class="qu-sub">可点「我要报价」叫停开箱 · 也可继续开箱</span>
+        </div>
+        <div class="qu-orn">✦</div>
+      </div>
+    </Transition>
 
     <Transition name="call-fade">
       <div v-if="called && !settled" class="call-interrupt" role="status" aria-live="assertive">

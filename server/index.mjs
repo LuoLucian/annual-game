@@ -993,6 +993,7 @@ const server = http.createServer(async (req, res) => {
           callStopped: !!t.callStop?.active,
           callStopAt: t.callStop?.at ?? 0,
           callStopDeadlineAt: t.callStop?.deadlineAt ?? 0,
+          callStopPaused: !!t.callStop?.active && !!t.callStop?.paused,
           callStopCancelReason: t.callStop?.cancelReason ?? '',
           callStopConsumed: !!t.callStop?.consumed,
           tiers: tierStates(s.config, t),
@@ -1100,6 +1101,13 @@ const server = http.createServer(async (req, res) => {
       if (table.stage === 'settled') return fail(res, 409, '本桌已结算，AI 提示不可用')
       if (!table.initialNo) return fail(res, 409, '尚未选择初始箱，AI 提示暂不可用')
       if ((table.aiHintCount ?? 0) >= 1) return fail(res, 409, '本桌 AI 提示已用完')
+      // 叫停报价限时期间点 AI：立即停止报价倒计时（不等 1 秒 AI 计算结束）
+      if (table.stage === 'called' && table.callStop?.active) {
+        store.commit(
+          { type: 'call_stop_pause', tableNo: table.no, by: 'ai' },
+          { actor: 'banker', detail: '使用 AI 提示，停止报价倒计时' }
+        )
+      }
       const hint = bankerHint(table)
       // AI「思考」1 秒再返回，冷却期间连点由服务端计数挡下
       await new Promise((resolve) => setTimeout(resolve, 1000))

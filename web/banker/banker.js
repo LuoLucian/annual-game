@@ -88,16 +88,23 @@ function computeState(t) {
   return 'waiting'
 }
 
+/** 叫停报价期间使用 AI 提示后，服务端会停止 15 秒倒计时（不再超时） */
+function quotePaused() {
+  const t = S?.table
+  if (!t || t.stage !== 'called') return false
+  return !!t.callStopPaused || hintLoading
+}
+
 function quoteRemainMs() {
   const t = S?.table
-  if (!t || t.stage !== 'called' || !quoteDeadlineAt) return 0
+  if (!t || t.stage !== 'called' || quotePaused() || !quoteDeadlineAt) return 0
   return Math.max(0, quoteDeadlineAt - Date.now())
 }
 
 /** 用服务端截止时间换算本地截止时刻，避免手机时钟偏差 */
 function syncQuoteDeadline() {
   const t = S?.table
-  if (!t || t.stage !== 'called' || !t.callStopDeadlineAt) {
+  if (!t || t.stage !== 'called' || t.callStopPaused || !t.callStopDeadlineAt) {
     quoteDeadlineAt = 0
     clockExpiredNotified = false
     return
@@ -127,6 +134,12 @@ function stageCalled(t) {
 function whatFor(t) {
   if (state === 'open') {
     if (stageCalled(t)) {
+      if (quotePaused()) {
+        return {
+          badge: '计时已停',
+          turn: hintLoading ? 'AI 正在计算，报价倒计时已停止…' : '已使用 AI 提示，倒计时已停止，请参考区间后报价'
+        }
+      }
       if (quoteRemainMs() <= 0) return { badge: '已超时', turn: '报价超时，正在恢复开箱…' }
       return { badge: '报价中', turn: `已叫停开箱，请在 ${quoteSec} 秒内报出价格` }
     }
@@ -178,8 +191,10 @@ function render() {
   if (editing && !(t.stage === 'offered' && canRevise(t))) editing = false
   state = computeState(t)
   const called = t.stage === 'called'
-  const calledExpired = called && quoteRemainMs() <= 0
+  const paused = called && quotePaused()
+  const calledExpired = called && !paused && quoteRemainMs() <= 0
   appEl.dataset.state = state === 'open' ? 'open' : state === 'submitted' ? 'submitted' : 'waiting'
+  appEl.dataset.called = called ? '1' : '0'
   document.body.dataset.state = appEl.dataset.state
 
   $('tableLine').textContent = `员工 ${String(t.no).padStart(2, '0')} 桌`
@@ -200,9 +215,11 @@ function render() {
   const value = currentYuan(t)
   $('qval').textContent = value > 0 ? fmtYuan(value * 100) : '0'
   $('qtag').textContent = called
-    ? calledExpired
-      ? '已超时'
-      : '报价中'
+    ? paused
+      ? 'AI 延时'
+      : calledExpired
+        ? '已超时'
+        : '报价中'
     : state === 'submitted'
       ? '已提交'
       : state === 'open'
@@ -212,6 +229,7 @@ function render() {
         : '已锁定'
 
   renderAI(t)
+  renderHintOut(t)
 
   // 键盘仅在 open 可点；叫停报价超过 15 秒后锁定输入，等服务端自动恢复开箱
   $('pad').querySelectorAll('.key').forEach((b) => {
@@ -264,13 +282,25 @@ function renderClock() {
   const active = !!t && t.stage === 'called'
   el.hidden = !active
   if (!active) {
-    el.classList.remove('urgent', 'expired')
+    el.classList.remove('urgent', 'expired', 'paused')
     clockExpiredNotified = false
+    return
+  }
+  const paused = quotePaused()
+  el.classList.toggle('paused', paused)
+  el.classList.remove('urgent', 'expired')
+  if (paused) {
+    $('qcSec').textContent = '暂停'
+    $('qcUnit').textContent = ''
+    $('qcHint').textContent = hintLoading ? 'AI 计算中 · 倒计时已停止' : '使用 AI · 已停止 15 秒倒计时'
+    $('qcBar').style.width = '100%'
     return
   }
   const ms = quoteRemainMs()
   const sec = Math.max(0, Math.ceil(ms / 1000))
   $('qcSec').textContent = String(sec).padStart(2, '0')
+  $('qcUnit').textContent = '秒'
+  $('qcHint').textContent = '超时自动恢复开箱'
   const total = Math.max(1, quoteSec * 1000)
   $('qcBar').style.width = `${Math.max(0, Math.min(100, (ms / total) * 100))}%`
   el.classList.toggle('urgent', sec <= 5 && ms > 0)
@@ -285,6 +315,8 @@ function renderAI(t) {
   const used = (t.aiHintLeft ?? 0) <= 0
   const locked = state !== 'open'
   const ai = $('ai')
+  const hasHint = !!t.aiHint
+  ai.hidden = hasHint
   const kind = used ? 'used' : locked ? 'locked' : 'ready'
   ai.dataset.ai = kind
   ai.classList.toggle('is-off', kind !== 'ready')
@@ -302,23 +334,30 @@ function renderAI(t) {
 function renderHintOut(t) {
   const hint = t.aiHint
   const box = $('hintOut')
+  if (!box) return
   if (!hint) {
     box.hidden = true
     box.innerHTML = ''
     return
   }
   box.hidden = false
+  box.title = hint.reason || ''
   box.innerHTML = `
-    <div class="hr"><span>AI 建议报价</span><b>¥${fmtYuan(hint.offer)}</b></div>
-    <div class="hr"><span>参考区间</span><span>¥${fmtYuan(hint.low)} – ¥${fmtYuan(hint.high)}</span></div>
-    ${hint.reason ? `<p>${hint.reason}</p>` : ''}`
+    <div class="air-main">
+      <span class="air-k">AI 建议报价</span>
+      <b class="air-offer">¥${fmtYuan(hint.offer)}</b>
+    </div>
+    <div class="air-range">
+      <span class="air-k">参考区间</span>
+      <b>¥${fmtYuan(hint.low)} – ¥${fmtYuan(hint.high)}</b>
+    </div>`
 }
 
 function renderSheet(t) {
   const earlyNeed = t.earlyOpenAfter ?? S.earlyOpenAfter ?? 5
   const hint = t.aiHint
   $('sheetRules').innerHTML = `
-    <li><b>AI 提示</b>每桌 1 次，点击后给出建议报价与区间，结果只在本机与大屏展示。</li>
+    <li><b>AI 提示</b>每桌 1 次，点击后给出建议报价与参考区间；叫停报价计时期间使用 AI 会停止 15 秒倒计时，结果在本机与大屏展示。</li>
     <li>每轮开箱最多报价 <b>${t.offerLimit ?? S.offerLimit ?? 2}</b> 次（本轮已用 ${t.roundOfferCount ?? 0} 次、剩 ${t.offerLeft ?? 0} 次，含改价）；新一轮开箱重新计数，不设整桌总次数上限。</li>
     <li>本次报价待决时可改价 <b>${t.maxRevisionsPerOffer ?? 1}</b> 次。</li>
     <li>开满前 <b>${firstNeed()}</b> 箱后可点「我要报价」叫停开箱；叫停后须在 <b>${S.quoteSec ?? 15} 秒</b>内报出价格，超时会自动恢复开箱，并消耗 <b>1 次</b>本轮报价次数。</li>
@@ -372,7 +411,7 @@ $('submit').addEventListener('click', () => {
   if (!S || submitting) return
   const t = S.table
   if (state !== 'open') return
-  if (t.stage === 'called' && quoteRemainMs() <= 0) {
+  if (t.stage === 'called' && !quotePaused() && quoteRemainMs() <= 0) {
     return flash('报价超时，正在恢复开箱，请稍后重新叫停报价', true)
   }
   const callMode = t.stage === 'opening' && !stageCalled(t) && !editing
@@ -439,7 +478,7 @@ async function callStop() {
 async function submitOffer() {
   if (!S || submitting) return
   const t = S.table
-  if (t.stage === 'called' && quoteRemainMs() <= 0) {
+  if (t.stage === 'called' && !quotePaused() && quoteRemainMs() <= 0) {
     return flash('报价超时，正在恢复开箱，请稍后重新叫停报价', true)
   }
   // v1.3.2：与界面显示共用 currentYuan，避免「显示 540、提交为空」

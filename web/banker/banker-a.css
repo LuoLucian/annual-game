@@ -26,23 +26,82 @@
 .ai-reco .ar-s { margin-top: 2px; font-size: var(--fs-small); color: var(--ivory-2); }
 .ai-reco p { margin: 4px 0 0; font-size: var(--fs-small); color: var(--muted); line-height: 1.5; }
 
-/* 报价倒计时：点「我要报价」后出现，15 秒限时 */
-.quote-clock { margin-top: 12px; padding: 10px 12px 11px; border: 1px solid rgba(240, 201, 122, 0.32); background: linear-gradient(120deg, rgba(240, 201, 122, 0.12), rgba(120, 16, 28, 0.2)); }
+/* 报价倒计时：紧凑单行，避免叫停后页面超出屏幕，15 秒限时 */
+.quote-clock { margin-top: 8px; padding: 7px 10px 8px; border: 1px solid rgba(240, 201, 122, 0.32); background: linear-gradient(120deg, rgba(240, 201, 122, 0.12), rgba(120, 16, 28, 0.2)); }
 .quote-clock[hidden] { display: none; }
 .qc-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.qc-label { font-size: 11px; letter-spacing: 0.22em; color: var(--gold-hi); }
-.qc-hint { font-size: 10px; letter-spacing: 0.04em; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.qc-main { display: flex; align-items: baseline; gap: 5px; margin-top: 4px; }
-.qc-main b { font-family: var(--serif); font-size: 32px; line-height: 1; font-weight: 700; color: var(--gold-hi); font-variant-numeric: tabular-nums; }
-.qc-main .qc-unit { font-size: 12px; color: var(--gold); }
-.qc-bar { margin-top: 8px; height: 4px; background: rgba(0, 0, 0, 0.35); overflow: hidden; }
+.qc-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.qc-label { font-size: 10.5px; letter-spacing: 0.2em; color: var(--gold-hi); white-space: nowrap; }
+.qc-hint { font-size: 9.5px; letter-spacing: 0.03em; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qc-main { display: flex; align-items: baseline; gap: 4px; flex: none; }
+.qc-main b { font-family: var(--serif); font-size: 27px; line-height: 0.95; font-weight: 700; color: var(--gold-hi); font-variant-numeric: tabular-nums; }
+.qc-main .qc-unit { font-size: 11px; color: var(--gold); }
+.qc-bar { margin-top: 6px; height: 3px; background: rgba(0, 0, 0, 0.35); overflow: hidden; }
 .qc-bar i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, var(--gold), var(--gold-hi)); transition: width 0.2s linear; }
 .quote-clock.urgent { border-color: rgba(255, 100, 114, 0.7); background: linear-gradient(120deg, rgba(160, 28, 42, 0.3), rgba(60, 10, 16, 0.32)); animation: qcPulse 0.8s ease-in-out infinite; }
 .quote-clock.urgent .qc-main b, .quote-clock.urgent .qc-label { color: #ff9da7; }
 .quote-clock.urgent .qc-bar i { background: linear-gradient(90deg, #ff7d8a, #ff4d5f); }
 .quote-clock.expired { border-color: rgba(255, 100, 114, 0.85); opacity: 0.92; animation: none; }
 .quote-clock.expired .qc-main b { color: #ff7d8a; }
+.quote-clock.paused { border-color: rgba(240, 214, 166, 0.55); background: linear-gradient(120deg, rgba(120, 92, 46, 0.28), rgba(70, 26, 16, 0.34)); }
+.quote-clock.paused .qc-main b { font-size: 16px; letter-spacing: 0.12em; color: var(--gold-hi); }
+.quote-clock.paused .qc-hint { color: var(--gold-hi); }
+.quote-clock.paused .qc-bar { background: repeating-linear-gradient(115deg, rgba(240, 214, 166, 0.38) 0 6px, rgba(240, 214, 166, 0.12) 6px 12px); }
+.quote-clock.paused .qc-bar i { opacity: 0; }
 @keyframes qcPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 77, 95, 0); } 50% { box-shadow: 0 0 0 3px rgba(255, 77, 95, 0.16); } }
+
+/* AI 提示结果：常驻在 AI 按钮原位，显示建议报价 + 参考区间 */
+.ai-result {
+  margin-top: var(--gap-m);
+  min-height: 46px;
+  padding: 6px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border: 1px solid rgba(214, 176, 116, 0.58);
+  background: linear-gradient(90deg, rgba(214, 176, 116, 0.16), rgba(214, 176, 116, 0.04) 58%, rgba(0, 0, 0, 0.16));
+  box-shadow: inset 0 1px 0 rgba(255, 236, 206, 0.14), 0 6px 16px rgba(0, 0, 0, 0.16);
+}
+.ai-result[hidden] { display: none; }
+.ai-result .air-main { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.ai-result .air-k { font-size: 9.5px; letter-spacing: 0.12em; color: var(--muted); white-space: nowrap; }
+.ai-result .air-offer { font-family: var(--serif); font-size: 20px; line-height: 1.05; font-weight: 600; color: var(--gold-hi); letter-spacing: 0.01em; white-space: nowrap; }
+.ai-result .air-range { text-align: right; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.ai-result .air-range b { font-family: var(--serif); font-size: calc(var(--fs-body) * 1.08); line-height: 1.15; font-weight: 600; color: var(--ivory); letter-spacing: 0.01em; white-space: nowrap; }
+.ai-hint[hidden] { display: none; }
+
+/* 叫停阶段压缩布局：让倒计时、剩余金额、键盘与提交按钮一屏放下 */
+body.bank .app { overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
+body.bank .app::-webkit-scrollbar { display: none; }
+body.bank .app[data-called="1"] .amts { padding-top: 8px; }
+body.bank .app[data-called="1"] .amts .sec-head { margin-bottom: 4px; }
+body.bank .app[data-called="1"] .cell { height: clamp(28px, 4.3vh, 42px); }
+body.bank .app[data-called="1"] .quote { padding-top: 10px; }
+body.bank .app[data-called="1"] .qbox { padding-bottom: 4px; }
+body.bank .app[data-called="1"] .qbox b { font-size: clamp(28px, 4.7vh, 44px); }
+body.bank .app[data-called="1"] .ai-hint,
+body.bank .app[data-called="1"] .ai-result { margin-top: 8px; }
+body.bank .app[data-called="1"] .pad { margin-top: 8px; }
+body.bank .app[data-called="1"] .submit { margin-top: 8px; }
+
+/* 电脑端体验：保持手机端竖向版式，居中展示为手机宽度 */
+@media (min-width: 540px) {
+  body.bank .app {
+    width: min(100vw, 460px);
+    margin: 0 auto;
+    border-left: 1px solid rgba(201, 160, 99, 0.14);
+    border-right: 1px solid rgba(201, 160, 99, 0.14);
+    box-shadow: 0 0 80px rgba(0, 0, 0, 0.48);
+    background: linear-gradient(180deg, rgba(46, 12, 9, 0.2), rgba(22, 5, 4, 0.34));
+  }
+  body.bank .sheet {
+    left: 50%; right: auto; width: min(100vw, 460px);
+    transform: translate(-50%, 102%);
+  }
+  body.bank .sheet.on { transform: translate(-50%, 0); }
+  body.bank .toast { max-width: min(86vw, 400px); }
+}
 
 /* 数字键盘禁用态 */
 .pad .key:disabled { opacity: 0.28; cursor: default; }

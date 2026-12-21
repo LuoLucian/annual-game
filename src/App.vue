@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, type Component } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch, type Component } from 'vue'
 import {
   auto,
   initScreen,
@@ -50,6 +50,38 @@ const sceneKey = computed(() => `${session.page}-${renderTick.value}-${session.t
 const stageEl = ref<HTMLElement | null>(null)
 const barOpen = ref(false)
 const tables = ref(params.tables)
+
+/** 阶段推进过渡画面：大屏每次切换阶段时掠过一层金红光幕与阶段题字，避免画面生硬跳变 */
+const PAGE_TRANSITION: Record<string, { cn: string; en: string }> = {
+  standby: { cn: '待 机', en: 'Standby' },
+  select: { cn: '选 择 初 始 箱', en: 'Pick Your Case' },
+  opening: { cn: '开 启 箱 子', en: 'Opening Round' },
+  offer: { cn: '银 行 家 报 价', en: 'Banker’s Offer' },
+  ai: { cn: 'A I 分 析', en: 'AI Analysis' },
+  decision: { cn: '桌 代 表 决 策', en: 'Final Decision' },
+  settle: { cn: '本 桌 结 算', en: 'Settlement' },
+  board: { cn: '全 场 总 榜', en: 'Final Board' }
+}
+const curtain = ref<{ show: boolean; key: number; cn: string; en: string }>({
+  show: false,
+  key: 0,
+  cn: '',
+  en: ''
+})
+let curtainTimer: ReturnType<typeof setTimeout> | null = null
+watch(
+  () => session.page,
+  (next, prev) => {
+    if (!prev || next === prev) return
+    const meta = PAGE_TRANSITION[next] ?? { cn: PAGE_LABEL[next] ?? '', en: '' }
+    if (curtainTimer) clearTimeout(curtainTimer)
+    curtain.value = { show: true, key: curtain.value.key + 1, cn: meta.cn, en: meta.en }
+    curtainTimer = setTimeout(() => {
+      curtain.value = { ...curtain.value, show: false }
+      curtainTimer = null
+    }, 860)
+  }
+)
 
 /** ?debug=1：显示视口与舞台实际尺寸，现场核对缩放是否生效 */
 const debugOn = new URLSearchParams(typeof location === 'undefined' ? '' : location.search).get('debug') === '1'
@@ -171,6 +203,7 @@ onUnmounted(() => {
   document.removeEventListener('visibilitychange', checkVersion)
   window.removeEventListener('keydown', onKey)
   if (versionTimer) clearInterval(versionTimer)
+  if (curtainTimer) clearTimeout(curtainTimer)
   if (keepAliveTimer) clearInterval(keepAliveTimer)
   if (debugOn && dbgTimer) clearInterval(dbgTimer)
 })
@@ -193,6 +226,20 @@ function onTableCount(e: Event) {
     <main class="viewport" :data-page="session.page">
       <component :is="currentScene" :key="sceneKey" />
     </main>
+
+    <Transition name="curtain-fade">
+      <div v-if="curtain.show" :key="curtain.key" class="phase-curtain" aria-hidden="true">
+        <div class="pc-sweep"></div>
+        <div class="pc-inner">
+          <span class="pc-orn pc-orn-l"></span>
+          <div class="pc-mark">千</div>
+          <div class="pc-title">{{ curtain.cn }}</div>
+          <div class="pc-en">{{ curtain.en }}</div>
+          <div class="pc-rule"><i></i><b>✦</b><i></i></div>
+          <span class="pc-orn pc-orn-r"></span>
+        </div>
+      </div>
+    </Transition>
 
     <StatusBar />
   </div>

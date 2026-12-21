@@ -737,6 +737,13 @@ export function applyEvent(state, event) {
     case 'banker_hint_used': {
       if (table.stage === 'settled') return { ok: false, error: '本桌已结算' }
       if ((table.aiHintCount ?? 0) >= 1) return { ok: false, error: '本桌 AI 提示已用完' }
+      // 叫停报价期间使用 AI 提示：停止报价限时，让银行家看完建议与区间再从容出价
+      if (table.stage === 'called' && table.callStop?.active) {
+        table.callStop.deadlineAt = 0
+        table.callStop.paused = true
+        table.callStop.pausedAt = at
+        table.callStop.pausedBy = 'ai'
+      }
       table.aiHintCount = 1
       table.aiHint = {
         ...event.hint,
@@ -924,6 +931,18 @@ export function applyEvent(state, event) {
       table.stage = 'called'
       state.currentTableNo = table.no
       state.page = 'opening'
+      return { ok: true }
+    }
+    case 'call_stop_pause': {
+      // 银行家使用 AI 提示时暂停报价限时，不再自动超时恢复开箱
+      if (!table) return { ok: false, error: '桌号不存在' }
+      if (table.stage !== 'called' || !table.callStop?.active) {
+        return { ok: false, error: '当前没有计时中的叫停报价' }
+      }
+      table.callStop.deadlineAt = 0
+      table.callStop.paused = true
+      table.callStop.pausedAt = at
+      table.callStop.pausedBy = event.by ?? 'ai'
       return { ok: true }
     }
     case 'call_stop_cancel': {
@@ -1231,6 +1250,7 @@ export function adminSession(state) {
       callStopped: !!t.callStop?.active,
       callStop: t.callStop ? { ...t.callStop } : null,
       callStopDeadlineAt: t.callStop?.deadlineAt ?? 0,
+      callStopPaused: !!t.callStop?.active && !!t.callStop?.paused,
       callStopCount: t.callStopCount ?? 0,
       joined: Object.keys(t.devices ?? {}).length,
       voteBase: voteBase(t),
