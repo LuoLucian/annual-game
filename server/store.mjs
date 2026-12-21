@@ -37,12 +37,19 @@ export class GameStore {
           this.state = raw.session
           this.baseline = raw.baseline ?? clone(raw.session)
           // 旧场次补齐新增配置项（如提前开箱阈值），避免重启后缺字段
+          const legacyOfferLimit = (this.state.config ?? {}).offerLimitRule !== 'per-round'
           this.state.config = normalizeConfig(this.state.config)
-          this.baseline.config = normalizeConfig(this.baseline.config)
+          const baseCfg = this.baseline.config ?? {}
+          const legacyBaseOfferLimit = baseCfg.offerLimitRule !== 'per-round'
+          this.baseline.config = normalizeConfig(baseCfg)
+          // 旧口径（整桌累计报价上限默认 3 次）迁移为新口径：每轮开箱最多 2 次
+          if (legacyOfferLimit) this.state.config.offerLimit = 2
+          if (legacyBaseOfferLimit) this.baseline.config.offerLimit = 2
           this.events = Array.isArray(raw.events) ? raw.events : []
           this.seq = raw.seq ?? 0
           this.state.online = true
           this.state.updatedAt = Date.now()
+          if (legacyOfferLimit || legacyBaseOfferLimit) this.persistNow()
           return { restored: true }
         }
       } catch (err) {

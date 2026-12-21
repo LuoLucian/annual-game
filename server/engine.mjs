@@ -105,6 +105,8 @@ export function normalizeConfig(patch = {}) {
       Math.max(1, Math.round(patch.earlyOpenAfter ?? DEFAULT_CONFIG.earlyOpenAfter))
     ),
     offerLimit: Math.min(3, Math.max(1, Math.round(patch.offerLimit ?? DEFAULT_CONFIG.offerLimit))),
+    /** 报价上限口径标记：per-round 表示每轮开箱最多 offerLimit 次（旧存档无此字段，将在读取时迁移为 2 次/轮） */
+    offerLimitRule: 'per-round',
     maxRevisionsPerOffer: Math.min(
       3,
       Math.max(0, Math.round(patch.maxRevisionsPerOffer ?? DEFAULT_CONFIG.maxRevisionsPerOffer))
