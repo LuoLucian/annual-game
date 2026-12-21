@@ -236,22 +236,47 @@ export const BUDGET_TOP_MIN_YUAN = 2000
 export const BUDGET_TOP_MAX_YUAN = 4000
 
 /**
- * 将固定档位金额按比例整体缩放到指定顶奖（分），全部按整元取整。
- * 例：顶奖 3000 → 顶奖 4000 时，固定 [10,20,50,...,3000] 变为 [13,27,67,...,4000]。
+ * 按固定玩法的大奖/小奖比例，生成 12 个互不相同、按数量级取整（整十/整百/整千）的金额。
+ * 顶奖只能是 2000 / 3000 / 4000（4 位数按千位取整）；其余档位在对应数量级的可取金额中就近取整，
+ * 并保证全桌 12 个金额严格递增且不重复。
  */
-export function scaleBudgetAmounts(baseDefs, topCents) {
-  const baseMax = Math.max(1, ...baseDefs.map((d) => d.amount))
-  const topYuan = Math.max(1, Math.round(topCents / 100))
-  return baseDefs.map((d) => {
-    const raw = (d.amount / baseMax) * topYuan
-    // 按金额位数取整：十位数取整到 10，百位数取整到 100，千位数取整到 1000，以此类推；最低为 10，不能出现个位数
-    let unit = 10
-    if (raw >= 10000) unit = 10000
-    else if (raw >= 1000) unit = 1000
-    else if (raw >= 100) unit = 100
-    const yuan = Math.max(10, Math.round(raw / unit) * unit)
-    return { amount: yuan * 100, tier: d.tier }
-  })
+export function scaleBudgetAmounts(baseDefs, topCents, rng = () => 0.5) {
+  const defs = baseDefs.map((d) => ({ ...d })).sort((a, b) => a.amount - b.amount)
+  const n = defs.length
+  const baseMax = Math.max(1, ...defs.map((d) => d.amount))
+  const rawTopYuan = Math.round(topCents / 100)
+  const topYuan = Math.min(
+    BUDGET_TOP_MAX_YUAN,
+    Math.max(BUDGET_TOP_MIN_YUAN, Math.round(rawTopYuan / 1000) * 1000)
+  )
+
+  // 数量级取整后的可选金额池：10..90（整十）→ 100..900（整百）→ 1000..top（整千）
+  const pool = []
+  for (let v = 10; v < 100; v += 10) pool.push(v)
+  for (let v = 100; v < 1000; v += 100) pool.push(v)
+  for (let v = 1000; v < topYuan; v += 1000) pool.push(v)
+  pool.push(topYuan)
+
+  const chosen = []
+  let prevIdx = -1
+  for (let i = 0; i < n - 1; i++) {
+    // 在固定玩法比例附近做 ±12% 轻微浮动，让每桌抽出的金额有变化
+    const raw = (defs[i].amount / baseMax) * topYuan * (0.88 + rng() * 0.24)
+    const maxIdx = pool.length - n + i
+    let bestIdx = prevIdx + 1
+    let bestScore = Infinity
+    for (let j = prevIdx + 1; j <= maxIdx; j++) {
+      const score = Math.abs(Math.log((pool[j] + 1e-6) / (raw + 1e-6)))
+      if (score < bestScore) {
+        bestScore = score
+        bestIdx = j
+      }
+    }
+    chosen.push(pool[bestIdx])
+    prevIdx = bestIdx
+  }
+  chosen.push(topYuan)
+  return chosen.map((yuan, i) => ({ amount: yuan * 100, tier: defs[i]?.tier ?? 'low' }))
 }
 
 export function createTable(config, no, seed) {
@@ -777,17 +802,25 @@ export function applyEvent(state, event) {
       }
       const snap = budgetSnapshot(state)
       const rng = mulberry32(((state.seed ^ (table.no * 7919) ^ (at & 0xffffffff)) >>> 0) || 1)
-      // 预算仅作参考：按剩余预算/剩余桌数得到参考顶奖，再限制在 2000–4000 元内随机浮动 ±8%；
-      // 实际兑付超过预算也不影响，仍按固定档位比例生成整元金额。
-      const refTop = Math.max(0, snap.perTable)
-      const clampedRef = Math.min(BUDGET_TOP_MAX_YUAN * 100, Math.max(BUDGET_TOP_MIN_YUAN * 100, refTop))
-      const roll = 0.92 + rng() * 0.16
-      const topYuan = Math.min(
-        BUDGET_TOP_MAX_YUAN,
-        Math.max(BUDGET_TOP_MIN_YUAN, Math.round((clampedRef / 100) * roll))
-      )
+      // 预算仅作参考：按剩余预算/剩余桌数得到参考顶奖；顶奖在 2000 / 3000 / 4000 中按参考权重抽取，
+      // 实际兑付超过预算也不影响。其余 11 档按固定玩法大奖/小奖比例就近取整且互不重复。
+      const refYuan = snap.perTable / 100
+      const desired = Math.min(BUDGET_TOP_MAX_YUAN, Math.max(BUDGET_TOP_MIN_YUAN, refYuan))
+      const allowedTops = [2000, 3000, 4000]
+      const weights = allowedTops.map((top) => 1 / (1 + Math.pow(Math.abs(top - desired) / 1000, 2)))
+      const totalWeight = weights.reduce((a, b) => a + b, 0)
+      let pick = rng() * totalWeight
+      let topYuan = allowedTops[0]
+      for (let i = 0; i < allowedTops.length; i++) {
+        pick -= weights[i]
+        if (pick <= 0) {
+          topYuan = allowedTops[i]
+          break
+        }
+      }
       const target = topYuan * 100
-      const scaled = scaleBudgetAmounts(config.caseAmounts, target)
+      const scaled = scaleBudgetAmounts(config.caseAmounts, target, rng)
+      const roll = refYuan > 0 ? topYuan / refYuan : 1
       const order = shuffle(
         scaled.map((x, i) => ({ ...x, i })),
         mulberry32(((state.seed + table.no * 104729 + at) >>> 0) || 2)
