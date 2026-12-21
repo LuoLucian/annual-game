@@ -203,6 +203,8 @@ export interface TableState {
   offerLeft?: number
   /** 本轮报价上限 */
   offerLimit?: number
+  /** 银行家 AI 提示剩余次数（仅次数，大屏只在完整轮次后的开箱页展示） */
+  bankerAiLeft?: number
   /** 叫停后报价截止时间戳（0 表示暂停/未计时） */
   callStopDeadlineAt?: number
   /** 叫停后是否因使用 AI 提示而暂停报价倒计时 */

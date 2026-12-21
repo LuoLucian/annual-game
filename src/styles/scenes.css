@@ -1454,3 +1454,22 @@
   color: var(--gold-100); text-shadow: 0 0 18px rgba(240, 201, 122, .26);
 }
 .offer-meta { font-size: 14px; color: var(--ink-3); letter-spacing: 1px; }
+
+/* 完整一轮后的开箱页：展示银行家 AI 剩余提示次数（报价/投票阶段不展示） */
+.banker-ai-chip {
+  display: inline-flex; align-items: center; gap: 7px; margin-left: 10px;
+  padding: 5px 13px; border-radius: 999px; vertical-align: middle;
+  font-size: 13px; font-weight: 600; letter-spacing: 1px; white-space: nowrap;
+  color: #9bf7d5; border: 1px solid rgba(124, 240, 193, .42);
+  background: linear-gradient(120deg, rgba(46, 211, 154, .14), rgba(18, 44, 36, .34));
+  box-shadow: 0 0 18px rgba(46, 211, 154, .08), inset 0 1px 0 rgba(255, 255, 255, .06);
+}
+.banker-ai-chip i {
+  width: 6px; height: 6px; border-radius: 50%; background: #7cf0c1;
+  box-shadow: 0 0 9px rgba(124, 240, 193, .85);
+}
+.banker-ai-chip.used {
+  color: var(--ink-3); border-color: rgba(240, 201, 122, .24);
+  background: rgba(255, 255, 255, .035); box-shadow: none;
+}
+.banker-ai-chip.used i { background: var(--ink-4); box-shadow: none; }

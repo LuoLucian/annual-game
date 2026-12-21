@@ -136,6 +136,12 @@ function syncRoundQuota(table: TableState, config: SessionConfig): void {
   table.offerLeft = Math.max(0, table.offerLimit - table.roundOfferCount)
 }
 
+/** 完整轮次后返回开箱页时，服务端会附带银行家 AI 剩余提示次数 */
+function syncBankerAiLeft(table: TableState, event: GameEvent): void {
+  const left = (event as { bankerAiLeft?: number }).bankerAiLeft
+  if (typeof left === 'number') table.bankerAiLeft = left
+}
+
 /** 已开箱数（不含初始箱） */
 export function openedCount(table: TableState): number {
   return table.cases.filter((c) => c.status === 'opened').length
@@ -201,6 +207,11 @@ export function applyEvent(state: SessionState, event: GameEvent): void {
   if (event.type === 'show_page') {
     state.page = event.page
     if (event.page !== 'ai') state.aiReturnAt = 0
+    const left = (event as { bankerAiLeft?: number }).bankerAiLeft
+    if (typeof left === 'number') {
+      const t = state.tables.find((x) => x.no === state.currentTableNo)
+      if (t) t.bankerAiLeft = left
+    }
     return
   }
 
@@ -301,6 +312,7 @@ export function applyEvent(state: SessionState, event: GameEvent): void {
       table.callStopPaused = false
       table.callStopDeadlineAt = 0
       syncRoundQuota(table, config)
+      syncBankerAiLeft(table, event)
       table.stage = 'opening'
       state.currentTableNo = table.no
       state.page = 'opening'
@@ -359,6 +371,7 @@ export function applyEvent(state: SessionState, event: GameEvent): void {
       table.callStopPaused = false
       table.callStopDeadlineAt = 0
       syncRoundQuota(table, config)
+      syncBankerAiLeft(table, event)
       table.stage = 'opening'
       state.currentTableNo = table.no
       state.page = 'opening'
@@ -461,6 +474,7 @@ export function applyEvent(state: SessionState, event: GameEvent): void {
       table.callStopPaused = false
       table.callStopDeadlineAt = 0
       syncRoundQuota(table, config)
+      syncBankerAiLeft(table, event)
       table.stage = 'opening'
       state.page = 'opening'
       break

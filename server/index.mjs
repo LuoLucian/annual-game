@@ -211,13 +211,27 @@ function bankerSignal() {
 }
 
 /** 广播事件：大屏/后台收原始事件，手机端收本桌快照，银行家只收刷新信号 */
+/** 大屏事件：隐藏银行家 AI 提示与暂停事件；仅在完整轮次后的开箱页附带剩余提示次数 */
+function screenEvent(event) {
+  if (event.type === 'banker_hint_used' || event.type === 'call_stop_pause') return null
+  const s = store.state
+  const safeTypes = ['round_continue', 'case_opened', 'call_stop_cancel', 'show_page']
+  if (safeTypes.includes(event.type) && s.page === 'opening') {
+    const t = currentTable(s)
+    if (t && t.stage === 'opening' && t.roundNo > 1) {
+      return { ...event, bankerAiLeft: Math.max(0, 1 - (t.aiHintCount ?? 0)) }
+    }
+  }
+  return event
+}
+
 function broadcast(event) {
   // 大屏不接收银行家 AI 提示与计时暂停事件，避免暴露银行家使用 AI
-  const hiddenFromScreen = event.type === 'banker_hint_used' || event.type === 'call_stop_pause'
+  const forScreen = screenEvent(event)
   wsClients.forEach((client) => {
     if (client.role === 'staff') send(client.ws, staffPayload(client.tableNo))
     else if (client.role === 'banker') send(client.ws, bankerSignal())
-    else if (!hiddenFromScreen) send(client.ws, event)
+    else if (forScreen) send(client.ws, forScreen)
   })
   sseClients.forEach((client) => {
     const payload =
@@ -225,9 +239,7 @@ function broadcast(event) {
         ? staffPayload(client.tableNo)
         : client.role === 'banker'
           ? bankerSignal()
-          : hiddenFromScreen
-            ? null
-            : event
+          : forScreen
     if (!payload) return
     client.res.write(`data: ${JSON.stringify({ ...payload, serverTime: Date.now() })}\n\n`)
   })

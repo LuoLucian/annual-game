@@ -74,6 +74,19 @@ const offerUsed = computed(() => {
 })
 const offerLeftNow = computed(() => Math.max(0, offerLimit.value - offerUsed.value))
 const quoteSec = computed(() => session.config.quoteSec ?? 30)
+const bankerAiLeft = computed(() => {
+  const v = t.value.bankerAiLeft
+  if (typeof v === 'number') return v
+  return Math.max(0, 1 - (t.value.aiHintCount ?? 0))
+})
+/** 仅在完整一轮结束、回到开箱页时展示银行家 AI 剩余次数；报价/投票/博弈阶段不展示 */
+const showBankerAi = computed(
+  () =>
+    !settled.value &&
+    session.page === 'opening' &&
+    t.value.stage === 'opening' &&
+    t.value.roundNo > 1
+)
 const canCall = computed(
   () =>
     !settled.value &&
@@ -151,6 +164,10 @@ watch(
         <template v-else>
           <span class="round-chip">已开 <b>{{ opened }}</b> / {{ totalOpenable }} 箱</span>
           <span v-if="canCall" class="quote-ready-chip"><i></i>银行家可开始报价</span>
+          <span v-if="showBankerAi" class="banker-ai-chip" :class="{ used: bankerAiLeft <= 0 }">
+            <i></i>
+            {{ bankerAiLeft > 0 ? `银行家 AI 剩余 ${bankerAiLeft} 次` : '银行家 AI 已用完' }}
+          </span>
           &nbsp; 剩余 {{ remaining.length }} 箱
           <template v-if="called">&nbsp; · 银行家已叫停，正在报价</template>
           <template v-else-if="canOpen">&nbsp; · 点箱子后需再确认一次</template>

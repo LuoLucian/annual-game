@@ -1236,6 +1236,8 @@ export function publicSession(state) {
         callStopped: !!t.callStop?.active,
         callStopAt: t.callStop?.at ?? 0,
         quoteSec: state.config.quoteSec ?? 30,
+        /** 银行家 AI 提示剩余次数（仅次数，不含提示内容；大屏只在完整轮次后的开箱页展示） */
+        bankerAiLeft: Math.max(0, 1 - (t.aiHintCount ?? 0)),
         roundOfferCount: currentRound(t).offerCount ?? 0,
         offerLimit: state.config.offerLimit ?? 2,
         offerLeft: offerLeft(t, state.config),
