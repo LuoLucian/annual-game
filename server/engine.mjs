@@ -1264,7 +1264,9 @@ export function applyEvent(state, event) {
       if (!table.initialNo) return { ok: false, error: '尚未选择初始箱' }
       const need = Math.max(1, Number(config.earlyOpenAfter ?? 5))
       const openedCount = table.cases.filter((c) => c.status === 'opened' && c.no !== table.initialNo).length
-      if (openedCount < need) {
+      // 报价待决阶段「不成交打开初始箱」是桌代表的三选一决策，不受累计开箱门槛限制；
+      // 开箱 / 叫停阶段仍需累计开满 N 箱才能提前开启。
+      if (table.stage !== 'offered' && openedCount < need) {
         return { ok: false, error: `本桌已开 ${openedCount} 箱，累计开满 ${need} 箱后才能提前开箱` }
       }
       const initial = table.cases.find((c) => c.no === table.initialNo)

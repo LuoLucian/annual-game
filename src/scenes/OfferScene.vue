@@ -54,7 +54,7 @@ const aiBasedVersion = computed(
   () => aiReport.value?.offerVersion ?? t.value.aiOfferVersion ?? offerVersion.value
 )
 
-/** 大屏桌代表决策：银行家报价待决时，可直接选择成交 / 不成交（点击后二次确认） */
+/** 大屏桌代表决策：银行家报价待决时，可直接选择成交 / 不成交继续开箱 / 不成交打开初始箱（点击后二次确认） */
 const showDecision = computed(
   () => screenControlOn.value && t.value.stage === 'offered' && round.value.offer != null
 )
@@ -62,6 +62,10 @@ const decisionReady = computed(() => showDecision.value && !screenBusy.value)
 function decide(decision: 'deal' | 'no_deal') {
   if (!decisionReady.value) return
   requestScreenAction(decision)
+}
+function openInitial() {
+  if (!decisionReady.value) return
+  requestScreenAction('open_initial')
 }
 const dealPct = computed(() => (voted.value ? Math.round((dealCount.value / voted.value) * 100) : 0))
 const noDealPct = computed(() => (voted.value ? 100 - dealPct.value : 0))
@@ -165,7 +169,7 @@ watch(voted, (n, p) => {
           <span class="s">本桌 {{ session.config.aiPerTable ?? 1 }} 次 · 剩 {{ aiLeft }} 次 · 点两次确认</span>
         </button>
 
-        <!-- 大屏桌代表决策：成交 / 不成交 -->
+        <!-- 大屏桌代表决策：成交 / 不成交继续开箱 / 不成交打开初始箱 -->
         <div v-if="showDecision" class="decision-bar">
           <div class="db-label">
             <span class="k">桌 代 表 决 策</span>
@@ -189,8 +193,18 @@ watch(voted, (n, p) => {
               :disabled="!decisionReady"
               @click="decide('no_deal')"
             >
-              <span class="t">不 成 交</span>
-              <span class="s">拒绝报价 · 继续开箱</span>
+              <span class="t">不成交 · 继续开箱</span>
+              <span class="s">拒绝报价 · 回去继续开箱</span>
+            </button>
+            <button
+              class="dec-btn open-init"
+              type="button"
+              data-screen-hit="1"
+              :disabled="!decisionReady"
+              @click="openInitial"
+            >
+              <span class="t">不成交 · 打开初始箱</span>
+              <span class="s">放弃报价 · 与初始箱金额对比结算</span>
             </button>
           </div>
         </div>
@@ -277,7 +291,7 @@ watch(voted, (n, p) => {
         </div>
 
         <div class="vote-note">
-          投票仅作桌代表参考，<b>最终由桌代表现场决定</b>{{ showDecision ? '；已开启大屏直接确认成交 / 不成交' : '' }}。
+          投票仅作桌代表参考，<b>最终由桌代表现场决定</b>{{ showDecision ? '；已开启大屏直接确认成交、不成交继续开箱或不成交打开初始箱' : '' }}。
         </div>
       </div>
     </div>

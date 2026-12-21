@@ -36,12 +36,20 @@ const copy = computed(() => {
     }
   }
   if (r.kind === 'open_initial') {
+    const offerVal = lastOffer(t.value) ?? 0
+    const fromOffer = t.value?.stage === 'offered' && offerVal > 0
     return {
       tag: '开 启 自 己 的 箱 子',
-      title: `开启初始箱 #${pad2(t.value?.initialNo ?? 0)} 并结束本桌？`,
-      desc: `将公开初始箱金额，按箱内金额直接结算员工奖金，员工 ${t.value?.no ?? '—'} 桌随即结束。`,
-      warn: '确认后本桌立即进入结算，不能继续开箱；如有待决报价会作废并按规则处理。',
-      ok: '确认开启并结算'
+      title: fromOffer
+        ? `放弃 ¥${fmtAmount(offerVal)} 报价，打开初始箱？`
+        : `开启初始箱 #${pad2(t.value?.initialNo ?? 0)} 并结束本桌？`,
+      desc: fromOffer
+        ? `不成交：放弃银行家 ¥${fmtAmount(offerVal)} 的报价，公开初始箱 #${pad2(t.value?.initialNo ?? 0)} 的金额，并直接进入与银行家报价对比的结算页。`
+        : `将公开初始箱金额，按箱内金额直接结算员工奖金，员工 ${t.value?.no ?? '—'} 桌随即结束。`,
+      warn: fromOffer
+        ? '确认后本桌立即结束，不能继续开箱或重新报价；初始箱金额作为本桌奖金，若低于银行家报价差额计入银行家奖金池。'
+        : '确认后本桌立即进入结算，不能继续开箱；如有待决报价会作废并按规则处理。',
+      ok: fromOffer ? '确认不成交并开箱' : '确认开启并结算'
     }
   }
   if (r.kind === 'deal' || r.kind === 'no_deal') {
