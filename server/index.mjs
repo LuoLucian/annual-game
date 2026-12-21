@@ -306,6 +306,9 @@ store.on((msg) => {
       if (t) ev.voteBase = Object.keys(t.devices ?? {}).length
     }
     broadcast(ev)
+    // 结算类事件后再补一次全量快照：服务端 page 为权威值，
+    // 彻底避免某个大屏漏收/重复处理事件后停在开箱页不进结算
+    if (ev?.type === 'settlement_completed' || ev?.type === 'initial_case_opened') broadcastSnapshot()
     if (msg.event?.type === 'ai_analysis_completed') scheduleAiReturn()
     else if (msg.event?.type === 'ai_returned' || (msg.event?.type === 'show_page' && msg.event.page !== 'ai')) {
       clearAiReturnTimer()

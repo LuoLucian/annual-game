@@ -45,7 +45,16 @@ const sceneMap: Record<string, Component> = {
   board: BoardScene
 }
 
-const currentScene = computed(() => sceneMap[session.page] ?? StandbyScene)
+const currentTable = computed(
+  () => session.tables.find((t) => t.no === session.currentTableNo) ?? session.tables[0]
+)
+const currentScene = computed(() => {
+  // 兜底：服务端已结算但页面仍停在开箱页（事件漏收/本地状态落后）时强制切结算页，
+  // 避免大屏卡在开箱动画里、无法开始下一桌
+  const t = currentTable.value
+  if (session.page === 'opening' && t && (t.stage === 'settled' || !!t.settle)) return SettleScene
+  return sceneMap[session.page] ?? StandbyScene
+})
 const sceneKey = computed(() => `${session.page}-${renderTick.value}-${session.tables.length}`)
 const stageEl = ref<HTMLElement | null>(null)
 const barOpen = ref(false)
