@@ -3,7 +3,7 @@ services:
     name: annual-game
     runtime: node
     region: singapore
-    plan: starter
+    plan: free
     branch: main
     autoDeploy: true
     buildCommand: npm install --omit=dev --no-audit --no-fund
@@ -12,9 +12,3 @@ services:
     envVars:
       - key: NODE_VERSION
         value: 22.11.0
-      - key: DATA_DIR
-        value: /var/data
-    disk:
-      name: game-data
-      mountPath: /var/data
-      sizeGB: 1
