@@ -255,10 +255,6 @@ onUnmounted(() => {
       <div v-if="isBudget && !drawn && !drawing" class="draw-gate">
         <div class="dg-kicker">预 算 动 态 档 位 · 每桌仅 1 次</div>
         <div class="dg-title">抽取本桌 12 档奖金</div>
-        <p class="dg-desc">
-          奖励档位随机抽取：十位取整到 10、百位及以上取整到 100，12 档互不重复；<br />
-          顶奖 ¥2,000–¥4,000 随机，已兑付多则大奖概率下调，已兑付少则上调。
-        </p>
         <button
           class="dg-btn"
           type="button"
@@ -273,7 +269,7 @@ onUnmounted(() => {
         <p v-if="!screenControlOn" class="dg-tip">大屏操作模式已关闭，请在后台点击「抽取本桌金额」</p>
       </div>
 
-      <!-- 抽取动画：12 个金额随机滚动 → 逐个锁定 → 缩小飞入右侧奖池 -->
+      <!-- 抽取动画：12 个金额随机滚动 → 逐个锁定 → 缩小飞入顶部剩余金额轨道 -->
       <div v-else-if="drawing" class="draw-stage" :class="'phase-' + drawPhase">
         <div class="ds-kicker">预算动态档位 · 员工 {{ t.no }} 桌</div>
         <div class="ds-title">{{ drawStageTitle }}</div>
