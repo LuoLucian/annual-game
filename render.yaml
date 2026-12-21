@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: annual-game
+    runtime: node
+    region: singapore
+    plan: starter
+    branch: main
+    autoDeploy: true
+    buildCommand: npm install --omit=dev --no-audit --no-fund
+    startCommand: node server/index.mjs
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 22.11.0
+      - key: DATA_DIR
+        value: /var/data
+    disk:
+      name: game-data
+      mountPath: /var/data
+      sizeGB: 1

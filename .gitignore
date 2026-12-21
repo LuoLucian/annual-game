@@ -1,0 +1,8 @@
+node_modules/
+runtime/
+tools/
+data/
+dist-offline/
+.env
+.env.local
+*.log

@@ -1,0 +1,31 @@
+{
+  "name": "annual-deal-or-no-deal-screen",
+  "private": true,
+  "version": "1.3.2",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 5173",
+    "dev:live": "VITE_LIVE=1 VITE_WS_URL=ws://localhost:8787/ws vite --host 0.0.0.0 --port 5173",
+    "build": "node scripts/build-info.mjs && vue-tsc --noEmit && vite build",
+    "build:screen": "node scripts/build-info.mjs && vite build --mode live",
+    "start": "node server/index.mjs",
+    "start:dev": "npm run build:screen && node server/index.mjs",
+    "serve": "node server/index.mjs",
+    "build:offline": "vite build --config vite.config.offline.ts && node scripts/offline-build.mjs",
+    "test:leak": "node scripts/assert-admin-safe.mjs",
+    "preview": "vite preview --host 0.0.0.0 --port 4173",
+    "lint:bat": "node scripts/bat-lint.mjs"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4",
+    "ws": "^8.23.3"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^5.2.1",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.7",
+    "vite-plugin-singlefile": "^2.3.4",
+    "vue": "^3.5.13",
+    "vue-tsc": "^2.2.0"
+  }
+}

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1624 917" width="1624" height="917" role="img" aria-label="YTI 英泰工业集团">
+  <title>YTI · 英泰工业集团（原色版）</title>
+  <g fill="#666465">
+    <path d="M1136 43H106A63 63 0 0 0 43 106V811A63 63 0 0 0 106 874H1518A63 63 0 0 0 1581 811V106A63 63 0 0 0 1518 43H1430"
+          fill="none" stroke="#666465" stroke-width="86" stroke-linecap="butt"/>
+    <path d="M171 183H321L479 531V742H341V517Z"/>
+    <rect x="724" y="182" width="412" height="85"/>
+    <rect x="857" y="295" width="136" height="447"/>
+    <rect x="1215" y="181" width="136" height="561"/>
+  </g>
+  <g fill="#E70012">
+    <rect x="1215" y="0" width="136" height="86"/>
+    <path d="M498 183H648L505 465L436 320Z"/>
+  </g>
+</svg>

@@ -1,0 +1,348 @@
+/* ---------- 金额排版 ---------- */
+.money { font-family: var(--f-num); font-variant-numeric: tabular-nums; letter-spacing: -1px; line-height: .92; }
+.money .cur { font-size: .42em; font-weight: 600; color: var(--gold-400); margin-right: .1em; letter-spacing: 0; }
+.money.gold {
+  background: linear-gradient(178deg, #fff9e8 4%, var(--gold-200) 38%, var(--gold-400) 78%, #b9822e 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 6px 26px rgba(240, 201, 122, .28));
+}
+
+/* 版本更新提示（页面角落，点击强制刷新） */
+.version-toast {
+  position: fixed; right: 18px; bottom: 54px; z-index: 10000;
+  appearance: none; border: 1px solid rgba(240, 201, 122, 0.62); border-radius: 999px;
+  background: rgba(22, 10, 13, 0.96); color: #f0c97a;
+  font: 13px/1.4 var(--f-body, "PingFang SC", "Noto Sans CJK SC", sans-serif);
+  padding: 10px 16px; letter-spacing: 1px; cursor: pointer;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+}
+.version-toast:active { transform: scale(0.98); }
+
+/* 大屏操作反馈（直接点击失败等，交给后台按钮兜底） */
+.screen-toast {
+  position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 10000;
+  padding: 12px 22px; border-radius: 999px;
+  border: 1px solid rgba(255, 122, 134, 0.55);
+  background: rgba(40, 10, 14, 0.96); color: #ffc9cf;
+  font: 16px/1.4 var(--f-body, "PingFang SC", "Noto Sans CJK SC", sans-serif);
+  letter-spacing: 1px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+
+/* ---------- 大屏操作模式：喜庆光标 + 二次确认层（PRD v3.4） ---------- */
+.screen-cursor-on,
+.screen-cursor-on * { cursor: none !important; }
+
+.screen-cursor-wrap { position: fixed; inset: 0; z-index: 9990; pointer-events: none; }
+.screen-cursor {
+  position: absolute; left: 0; top: 0; pointer-events: none;
+  will-change: transform; transition: opacity .18s;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, .55));
+}
+.screen-cursor.hidden { opacity: 0; }
+.screen-cursor svg { display: block; transition: transform .12s ease-out; transform-origin: 4px 2px; }
+.screen-cursor.hover svg { transform: scale(1.04); }
+
+.screen-ripple { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
+.screen-ripple i {
+  position: absolute; left: -16px; top: -16px; width: 32px; height: 32px; border-radius: 50%;
+  border: 2px solid rgba(240, 201, 122, .85);
+  box-shadow: 0 0 14px rgba(240, 201, 122, .45);
+  animation: cursorRipple .58s ease-out forwards;
+}
+@keyframes cursorRipple {
+  from { transform: scale(.35); opacity: .85; }
+  to { transform: scale(2.5); opacity: 0; }
+}
+
+.ac-mask {
+  position: fixed; inset: 0; z-index: 9995;
+  display: grid; place-items: center;
+  background: radial-gradient(60% 60% at 50% 50%, rgba(10, 3, 5, .55), rgba(6, 2, 3, .82));
+  backdrop-filter: blur(2px);
+  animation: acFade .16s ease-out;
+}
+@keyframes acFade { from { opacity: 0; } to { opacity: 1; } }
+.ac-card {
+  width: 620px; padding: 34px 40px 30px; border-radius: 14px;
+  border: 1px solid rgba(240, 201, 122, .45);
+  background:
+    radial-gradient(120% 90% at 50% -10%, rgba(160, 26, 42, .42), transparent 62%),
+    linear-gradient(170deg, #1b070b, #120507 70%);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, .66), inset 0 1px 0 rgba(255, 255, 255, .08);
+  animation: acPop .2s cubic-bezier(.2, .9, .3, 1.2);
+}
+@keyframes acPop { from { transform: translateY(10px) scale(.98); opacity: 0; } to { transform: none; opacity: 1; } }
+.ac-tag {
+  font-size: 13px; letter-spacing: 8px; color: var(--gold-400);
+  padding-bottom: 12px; border-bottom: 1px solid rgba(240, 201, 122, .18);
+}
+.ac-title {
+  margin: 20px 0 12px; font-family: var(--f-serif); font-size: 34px; font-weight: 700;
+  letter-spacing: 2px; color: var(--gold-100);
+}
+.ac-desc { margin: 0 0 8px; font-size: 17px; line-height: 1.7; color: var(--ink-2); }
+.ac-warn {
+  margin: 0 0 24px; font-size: 15px; line-height: 1.6; color: #ffb9a0;
+  padding: 10px 14px; border-radius: 8px;
+  border: 1px solid rgba(255, 122, 134, .3); background: rgba(120, 16, 26, .26);
+}
+.ac-card.open .ac-warn { color: #ffd0c4; border-color: rgba(255, 122, 100, .48); }
+.ac-actions { display: grid; grid-template-columns: 1fr 1.3fr; gap: 14px; }
+.ac-btn {
+  appearance: none; cursor: pointer; border-radius: 10px; padding: 16px 10px;
+  font-family: inherit; font-size: 19px; letter-spacing: 2px; font-weight: 600;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  transition: transform .12s, filter .2s, border-color .2s;
+}
+.ac-btn small { font-size: 11px; opacity: .5; letter-spacing: 1px; }
+.ac-btn:active { transform: translateY(1px) scale(.995); }
+.ac-btn.ghost {
+  border: 1px solid rgba(251, 243, 230, .22); background: rgba(251, 243, 230, .06); color: var(--ink-2);
+}
+.ac-btn.gold {
+  border: 1px solid rgba(240, 201, 122, .7); color: #3a1a0c;
+  background: linear-gradient(160deg, #ffe8b6, #f0c97a 55%, #d9a64f);
+  box-shadow: 0 10px 26px rgba(240, 201, 122, .3);
+}
+.ac-btn.gold:hover { filter: brightness(1.05); }
+
+
+/* ---------- 宝箱（A 云纹拱盖） ----------
+ * 双层 <img>：闭合 / 开盖，只由 data-state 切换，不运行时重绘。
+ * 状态：closed / selected / opening / opened / locked
+ */
+.case {
+  position: relative; width: 100%; aspect-ratio: 1.28 / 1; border-radius: 10px;
+  background: radial-gradient(72% 64% at 50% 58%, #2a0710 0%, #12070a 58%, #0b0507 100%);
+  border: 1px solid rgba(240, 201, 122, .16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 12px 26px rgba(0, 0, 0, .38);
+  transition: transform .38s cubic-bezier(.2, .8, .3, 1), box-shadow .38s, border-color .3s, filter .3s;
+  overflow: hidden;
+}
+
+/* 大屏可直接点击的箱子：现场鼠标/触摸，单击即生效（不弹确认） */
+.case.actionable { cursor: pointer; }
+.case.actionable:hover {
+  border-color: rgba(240, 201, 122, .62);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 0 0 2px rgba(240, 201, 122, .34), 0 16px 34px rgba(0, 0, 0, .45);
+}
+.case.actionable:active { transform: scale(.985); }
+
+.chest {
+  position: absolute; left: 50%; bottom: 46px; width: 84%;
+  max-height: calc(100% - 56px); object-fit: contain;
+  transform: translateX(-50%); opacity: 0;
+  transition: opacity .35s, filter .35s;
+  pointer-events: none; user-select: none; -webkit-user-drag: none;
+}
+.chest-closed { opacity: 1; }
+.chest-open { opacity: 0; }
+
+/* 选中：基础态（开箱前 180ms 过渡）；员工确认选中的初始箱再加 .pick 强化 */
+.case[data-state="selected"] {
+  border-color: rgba(240, 201, 122, .52);
+  box-shadow: 0 0 0 2px rgba(240, 201, 122, .5), 0 16px 36px rgba(0, 0, 0, .45);
+}
+/* 员工选中：上浮 8px + 金色双线 + 外发光 40%↔90% 呼吸，2.6s；不改变布局 */
+.case[data-state="selected"].pick {
+  transform: translateY(-8px);
+  border-color: rgba(255, 233, 180, .95);
+  z-index: 3;
+  animation: selectedRing 2.6s ease-in-out infinite;
+}
+.case[data-state="selected"] .chest-closed { animation: chestBreath 2.6s ease-in-out infinite; }
+.case[data-state="selected"].pick .case-cap {
+  top: 7px; right: 8px; padding: 3px 8px 3px 6px;
+  display: inline-flex; align-items: center; gap: 4px;
+  border-radius: 999px; color: #2a1804; font-size: 11px; font-weight: 700; letter-spacing: 1px;
+  background: linear-gradient(180deg, #fff0c8 0%, #f0c97a 55%, #c88b34 100%);
+  border: 1px solid rgba(255, 246, 218, .85);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .45);
+  opacity: 1;
+}
+.case[data-state="selected"].pick .case-cap::before {
+  content: '✓'; display: flex; align-items: center; justify-content: center;
+  width: 14px; height: 14px; border-radius: 50%;
+  background: #2a1804; color: #ffe3a3; font-size: 9px; line-height: 1;
+}
+
+/* 选中柔光：贴边内收，避免溢出格子；强度低于选箱呼吸，不做脉冲 */
+.case[data-state="selected"].pick::before,
+.case[data-state="opened"].pick::before {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; z-index: 2;
+  pointer-events: none;
+  box-shadow: inset 0 0 26px 3px rgba(240, 201, 122, .3), inset 0 0 0 1px rgba(255, 226, 160, .46);
+}
+
+/* 已开 + 员工选中（初始箱）：仅保留 1px 金边与小勾选角标，无发光/呼吸/上浮 */
+.case[data-state="opened"].pick { border-color: rgba(240, 201, 122, .85); }
+.case[data-state="opened"].pick::after {
+  content: '✓'; position: absolute; top: 8px; right: 8px; z-index: 6;
+  width: 16px; height: 16px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(240, 201, 122, .92); color: #2a1804;
+  font: 700 10px/1 var(--f-body);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .4);
+}
+
+/* 有员工选中箱时，其余箱子降到 0.55 亮度，让选中箱跳出来 */
+.case-grid:has(.case[data-state="selected"].pick) .case:not([data-state="selected"]),
+.open-grid:has(.case[data-state="selected"].pick) .case:not([data-state="selected"]) {
+  filter: brightness(.55);
+}
+
+/* 开箱中：120ms 缝光 → 350ms 弹盖 → 700ms 金额浮出 → 1100ms 落定 */
+.case[data-state="opening"] .chest-closed { animation: chestLockNudge .12s ease-out both; }
+.case[data-state="opening"] .chest-open { animation: chestOpenIn .23s cubic-bezier(.2, .8, .3, 1) .12s both; }
+.case[data-state="opening"] .chest-seam { animation: chestSeam .5s ease-out .12s both; }
+.case[data-state="opening"] .opened-inner { animation: chestAmountIn .45s ease-out .7s both; }
+.case[data-state="opening"] .case-cap { opacity: 0; }
+
+/* 已开：箱内衬压暗、纹样与高光压掉，金额直接居中显示在箱体上 */
+.case[data-state="opened"] .chest-closed { opacity: 0; }
+.case[data-state="opened"] .chest-open { opacity: .4; filter: brightness(.24) saturate(.28) blur(2px); }
+.case[data-state="opened"] .case-cap { opacity: 0; }
+
+/* 锁定 / 初始箱：降饱和 */
+.case[data-state="locked"] { border-color: rgba(240, 201, 122, .22); }
+.case[data-state="locked"] .chest-closed { filter: saturate(.5) brightness(.8); }
+
+/* 箱号铜牌：26px，位于格子底部，压在图片之上，不参与动画 */
+.case-no {
+  position: absolute; left: 50%; bottom: 7px; transform: translateX(-50%);
+  min-width: 44px; height: 26px; padding: 0 9px; border-radius: 4px;
+  display: flex; align-items: center; justify-content: center; z-index: 6;
+  font: 700 21px/1 var(--f-num); letter-spacing: 1px; color: #2a1804;
+  background: linear-gradient(180deg, #ffeec2 0%, #dda94e 52%, #a46a21 100%);
+  border: 1px solid rgba(255, 244, 210, .6);
+  box-shadow: 0 2px 7px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .55);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, .25);
+}
+
+.case-cap {
+  position: absolute; top: 8px; right: 10px; z-index: 6;
+  font-size: 11px; letter-spacing: 2px; color: rgba(251, 243, 230, .5);
+  transition: opacity .2s;
+}
+
+.case .badge-initial {
+  position: absolute; top: 8px; left: 10px; z-index: 6;
+  font-size: 11px; letter-spacing: 2px; color: #2a1a02;
+  background: linear-gradient(120deg, var(--gold-100), var(--gold-300));
+  padding: 3px 8px; border-radius: 3px; font-weight: 700;
+}
+
+/* 金额：无底衬矩形，水平/垂直居中直接叠在压暗的箱体上；细描边 + 柔和深色外阴影托底 */
+.case .opened-inner {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: 86%; max-width: 190px; max-height: 100%;
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  z-index: 6; pointer-events: none;
+}
+.case .opened-amt {
+  font-family: var(--f-num); font-weight: 700; font-size: 46px; line-height: 1;
+  font-variant-numeric: tabular-nums; color: var(--gold-200);
+  white-space: nowrap; letter-spacing: -.5px;
+  -webkit-text-stroke: .7px rgba(20, 9, 2, .7);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .95), 0 0 12px rgba(0, 0, 0, .85), 0 0 26px rgba(0, 0, 0, .55);
+}
+.case .opened-tier {
+  font-size: 11px; letter-spacing: 3px;
+  color: inherit; opacity: .8; text-shadow: 0 1px 2px rgba(0, 0, 0, .9);
+}
+.case.tier-low .opened-amt, .case.tier-low .opened-tier { color: #e6d8bf; }
+.case.tier-mid .opened-amt, .case.tier-mid .opened-tier { color: var(--gold-300); }
+.case.tier-high .opened-amt { color: #ffd98a; }
+.case.tier-high .opened-tier { color: #ffd98a; }
+.case.tier-max .opened-amt { color: #ffe9ab; }
+.case.tier-max .opened-tier { color: #ffe9ab; }
+
+/* 盖缝光 */
+.chest-seam {
+  position: absolute; left: 50%; bottom: 58%; transform: translateX(-50%);
+  width: 54%; height: 2px; border-radius: 2px; z-index: 4; opacity: .18;
+  background: linear-gradient(90deg, transparent, #fff6da 18%, #ffd98a 50%, #fff6da 82%, transparent);
+  filter: blur(.5px); pointer-events: none;
+}
+
+/* 16 颗金色粒子 */
+.chest-particles { position: absolute; inset: 0; z-index: 7; pointer-events: none; }
+.chest-particles i {
+  position: absolute; left: var(--x); bottom: 96px;
+  width: var(--s); height: var(--s); border-radius: 50%; opacity: 0;
+  background: radial-gradient(circle, #fff6da 0%, #f0c97a 55%, rgba(240, 201, 122, 0) 74%);
+  animation: chestParticle .9s ease-out var(--d) both;
+}
+
+.case .burst {
+  position: absolute; inset: -40%; border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 224, 150, .8), rgba(255, 190, 80, .16) 38%, transparent 66%);
+  opacity: 0; pointer-events: none;
+}
+.case[data-state="opening"] .burst { animation: burst .9s ease-out both; }
+
+@keyframes selectedRing {
+  0%, 100% {
+    box-shadow:
+      inset 0 0 0 2px rgba(255, 226, 160, .5),
+      inset 0 0 20px 4px rgba(240, 201, 122, .38),
+      0 20px 42px rgba(0, 0, 0, .55);
+  }
+  50% {
+    box-shadow:
+      inset 0 0 0 3px rgba(255, 236, 190, .9),
+      inset 0 0 34px 10px rgba(240, 201, 122, .72),
+      0 20px 42px rgba(0, 0, 0, .55);
+  }
+}
+@keyframes chestBreath {
+  0%, 100% { filter: drop-shadow(0 0 14px rgba(240, 201, 122, .45)); }
+  50% { filter: drop-shadow(0 0 34px rgba(240, 201, 122, .75)); }
+}
+@keyframes chestLockNudge {
+  0% { transform: translateX(-50%) translateY(0); filter: brightness(1); }
+  45% { transform: translateX(-50%) translateY(3px); filter: brightness(1.2); }
+  100% { transform: translateX(-50%) translateY(0); filter: brightness(1); }
+}
+@keyframes chestOpenIn {
+  0% { opacity: 0; transform: translateX(-50%) scale(.96); filter: brightness(1.35); }
+  60% { opacity: 1; }
+  100% { opacity: 1; transform: translateX(-50%) scale(1); filter: brightness(1); }
+}
+@keyframes chestSeam {
+  0% { opacity: .18; filter: blur(.5px); }
+  35% { opacity: .95; filter: blur(1.5px) drop-shadow(0 0 10px rgba(255, 217, 138, .8)); }
+  100% { opacity: .2; filter: blur(.5px); }
+}
+@keyframes chestAmountIn {
+  from { opacity: 0; transform: translate(-50%, calc(-50% + 14px)) scale(.94); }
+  to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+@keyframes chestParticle {
+  0% { opacity: 0; transform: translate(0, 0) scale(.6); }
+  12% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--dx), -110px) scale(1); }
+}
+
+/* 降低动效：直接切两态，关闭粒子、呼吸与弹盖 */
+@media (prefers-reduced-motion: reduce) {
+  .case, .chest, .chest-seam, .opened-inner { animation: none !important; transition: opacity .2s !important; }
+  .chest-particles { display: none !important; }
+  .case[data-state="opened"] .chest-open { opacity: .4; filter: brightness(.24) saturate(.28) blur(2px); }
+  .case[data-state="opened"] .chest-closed { opacity: 0; }
+}
+
+/* ---------- 入场动效 ---------- */
+.enter-up { animation: enterUp .7s cubic-bezier(.16, .84, .28, 1) both; }
+@keyframes enterUp { from { opacity: 0; transform: translateY(34px); } to { opacity: 1; transform: none; } }
+.enter-fade { animation: enterFade .8s ease both; }
+@keyframes enterFade { from { opacity: 0; } to { opacity: 1; } }
+.d1 { animation-delay: .08s; } .d2 { animation-delay: .16s; } .d3 { animation-delay: .24s; }
+.d4 { animation-delay: .32s; } .d5 { animation-delay: .4s; } .d6 { animation-delay: .48s; }
+
+@keyframes burst {
+  0% { opacity: 0; transform: scale(.2); }
+  38% { opacity: 1; }
+  100% { opacity: 0; transform: scale(1.15); }
+}

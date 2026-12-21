@@ -1,0 +1,142 @@
+/* 员工端 · A 稿接入补充（a.css 为主题，本文件只补业务组件） */
+
+.view { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+.view > .spacer { flex: 1 1 0; min-height: clamp(10px, 2.2vh, 28px); }
+.view > .spacer-s { flex: 1.15 1 0; min-height: var(--gap-m); }
+
+.hd-r { gap: 8px; }
+.conn-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: #7fbf9a; box-shadow: 0 0 0 3px rgba(127, 191, 154, 0.12);
+}
+.conn-dot.off { background: #c86b5a; box-shadow: 0 0 0 3px rgba(200, 107, 90, 0.12); }
+
+/* 顶部大数字（桌号 / 已开箱数） */
+.offer .slash { font-family: var(--serif); font-size: 0.36em; font-weight: 400; color: var(--muted); margin-left: 6px; }
+
+/* 进度条 */
+.steps { display: flex; align-items: center; gap: 4px; margin-top: var(--gap-m); }
+.steps i { flex: 1; height: 4px; background: rgba(255, 255, 255, 0.1); }
+.steps i.on { background: var(--gold); }
+.steps i.now { background: linear-gradient(90deg, var(--gold), rgba(240, 214, 166, 0.2)); }
+
+/* 状态说明 */
+.status-copy {
+  margin: var(--gap-m) 0 0;
+  font-size: var(--fs-body);
+  color: var(--ivory-2);
+  line-height: 1.55;
+  letter-spacing: 0.04em;
+}
+.status-copy b { color: var(--gold-hi); font-family: var(--serif); font-weight: 600; }
+
+/* 键值行 */
+.kv {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  padding: 6px 0; border-bottom: 1px dashed rgba(201, 160, 99, 0.12);
+  font-size: var(--fs-small); color: var(--ivory-2); letter-spacing: 0.06em;
+}
+.kv:last-child { border-bottom: 0; }
+.kv > span { color: var(--muted); }
+.kv b { font-family: var(--serif); font-weight: 600; color: var(--ivory); font-size: 1.12em; }
+.kv .up { color: #8fd8b0; }
+.kv .down { color: #e09a90; }
+
+/* 投票选中态（A 稿只内置 DEAL 对勾，这里补通用选中） */
+.v.sel { border-color: var(--gold-hi); box-shadow: 0 0 0 1px rgba(240, 214, 166, 0.3), inset 0 1px 0 rgba(255, 230, 190, 0.24); }
+.v.sel::after {
+  content: "✓ 已选"; position: absolute; top: 6px; right: 8px;
+  font-size: 9px; letter-spacing: 0.1em; line-height: 1.2; color: var(--gold-hi);
+}
+/* A 稿默认只给 DEAL 打勾；本游戏两项都可能被选中，改为 .sel 通用 */
+body[data-state="voted"] .v.deal::after { content: none; }
+body[data-state="voted"] .v[data-opt="nodeal"] { opacity: 1; }
+body[data-state="voted"] .v.sel::after { content: "✓ 已选"; }
+body[data-state="locked"] .v.sel { opacity: 0.9; }
+.v:disabled { cursor: default; }
+.vote-submit { margin-top: var(--gap-m); height: 44px; min-height: 44px; font-size: var(--fs-body); }
+.vote-submit:disabled { opacity: 0.45; }
+body[data-state="voted"] .vote-submit { margin-top: var(--gap-m); }
+
+/* 结果标签 */
+.res-tag {
+  display: inline-block; margin: 0; padding: 3px 9px;
+  border: 1px solid var(--line); color: var(--gold-hi);
+  font-size: var(--fs-small); letter-spacing: 0.14em;
+}
+.res-tag.nodeal { color: var(--ivory-2); }
+
+/* 页脚与识别码 */
+.ft { display: flex; align-items: center; justify-content: center; gap: 2px; white-space: nowrap; }
+.ft #footText { font-size: var(--fs-small); letter-spacing: 0.04em; color: rgba(185, 156, 131, 0.7); }
+.ft-btn {
+  min-height: 44px; padding: 0 2px 0 8px;
+  font-size: 10.5px; letter-spacing: 0.04em; color: rgba(185, 156, 131, 0.8);
+  text-decoration: underline; text-underline-offset: 3px;
+}
+.ft-btn::before {
+  content: "·"; display: inline-block; margin-right: 5px;
+  color: rgba(185, 156, 131, 0.55); text-decoration: none;
+}
+@media (max-width: 360px) {
+  .ft #footText { font-size: 10px; }
+  .ft-btn { font-size: 10px; padding-left: 5px; }
+}
+
+/* 手动进入 */
+.input {
+  width: 100%; min-height: 44px; margin-top: 4px; padding: 0 10px;
+  border: 1px solid var(--line-soft); background: rgba(0, 0, 0, 0.16);
+  color: var(--ivory); font-size: var(--fs-body); outline: none;
+}
+.input:focus { border-color: var(--line); }
+.mini-btn {
+  min-height: 44px; padding: 0 14px; border: 1px solid var(--line);
+  background: rgba(255, 232, 195, 0.04); color: var(--ivory-2);
+  font-size: var(--fs-small); letter-spacing: 0.1em;
+}
+.mini-btn.gold { border-color: rgba(224, 188, 126, 0.55); background: linear-gradient(180deg, #812d22, #5b1913); color: var(--ivory); }
+
+/* 断线提示 */
+.offline-mask {
+  position: fixed; left: 0; right: 0; top: 0; z-index: 50;
+  padding: 8px 12px; background: rgba(120, 24, 18, 0.94); border-bottom: 1px solid rgba(240, 214, 166, 0.3);
+  color: var(--ivory); text-align: center;
+}
+.offline-mask .t { font-size: var(--fs-body); letter-spacing: 0.12em; }
+.offline-mask .s { margin-top: 2px; font-size: var(--fs-small); color: rgba(245, 233, 214, 0.78); }
+.offline-mask.hidden { display: none; }
+
+/* 本机识别码 */
+.device-mask {
+  position: fixed; inset: 0; z-index: 60; display: grid; place-items: center;
+  padding: 20px; background: rgba(12, 3, 2, 0.72);
+}
+.device-mask.hidden { display: none; }
+.device-box {
+  width: min(92vw, 380px); padding: 16px;
+  border: 1px solid var(--line); background: linear-gradient(180deg, #521a14, #340c0a);
+}
+.device-box .t { font-family: var(--serif); font-size: var(--fs-body); letter-spacing: 0.18em; color: var(--gold-hi); }
+.device-box .d { margin: 8px 0 0; font-size: var(--fs-small); color: var(--muted); line-height: 1.55; }
+.device-code {
+  margin-top: 10px; padding: 10px; border: 1px dashed var(--line);
+  font-family: var(--serif); font-size: calc(var(--fs-body) * 0.92); letter-spacing: 0.06em;
+  color: var(--ivory); word-break: break-all; text-align: center;
+}
+.device-box .row { display: flex; gap: 10px; margin-top: 12px; }
+.device-box .row .mini-btn { flex: 1; }
+
+/* 小屏（320×568 等） */
+@media (max-height: 620px) {
+  .status-copy { margin-top: var(--gap-s); line-height: 1.45; }
+  .kv { padding: 4px 0; }
+  .steps { margin-top: var(--gap-s); }
+  .vote-submit { margin-top: var(--gap-s); }
+  .amts { padding-top: var(--gap-m); }
+}
+/* v1.3.1：320 宽时页脚只留水印与本机识别码，避免文字挤压 */
+@media (max-width: 340px) {
+  .ft #footText { display: none; }
+  .ft { gap: 4px; }
+}

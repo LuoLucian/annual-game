@@ -1,0 +1,694 @@
+import { api, createRealtime, esc, fmtYuan, money, pct, signed, startVersionWatch, toast } from '/common/live.js'
+
+/* 桌卡只带桌号（/join?t=3）；场次由服务端自动绑定当前场次，旧卡换场次后可继续用 */
+const q = new URLSearchParams(location.search)
+const tableNo = Number(q.get('t') ?? q.get('table'))
+const sessionParam = q.get('session') || ''
+
+const viewEl = document.getElementById('view')
+const hdNoEl = document.getElementById('hdNo')
+const hdNameEl = document.getElementById('hdName')
+const hdProgEl = document.getElementById('hdProg')
+const connEl = document.getElementById('conn')
+const offlineEl = document.getElementById('offline')
+
+let view = null
+let myChoice = null
+let myRound = null
+/** 本地已投票对应的报价版本（改价后用于判断旧票作废） */
+let myVersion = null
+/** 本地已投票对应的重开轮次（后台重开后用于自动解锁） */
+let myEpoch = 0
+/** 先选后提交，提交立即生效并锁定 */
+let picked = null
+let pending = false
+let fatal = ''
+let online = true
+let loaded = false
+let sessionSeen = ''
+
+/* ------------------------------ 设备身份（deviceId） ------------------------------
+ * 同一台手机同一个浏览器里固定一个 deviceId：
+ * 退出再进、刷新、关掉浏览器重进都还是同一个人，不重复计数、不换人。
+ * 清缓存 / 换手机时，可让工作人员用 ?device=旧设备码 找回原身份。
+ */
+const DEVICE_KEY = 'dond.device.id'
+const LEGACY_KEY = 'dond.voter.id'
+
+function readLS(key) {
+  try {
+    return localStorage.getItem(key) || ''
+  } catch {
+    return ''
+  }
+}
+function readCookie(name) {
+  const hit = document.cookie.match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`))
+  return hit ? decodeURIComponent(hit[1]) : ''
+}
+function writeLS(key, value) {
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    /* 隐私模式等场景忽略 */
+  }
+}
+
+let deviceId = (q.get('device') || '').trim() || readLS(DEVICE_KEY) || readLS(LEGACY_KEY) || readCookie('dond_device')
+if (!deviceId) {
+  const rand = crypto.randomUUID
+    ? crypto.randomUUID().replace(/-/g, '')
+    : `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`
+  deviceId = `d-${rand.slice(0, 20)}`
+}
+writeLS(DEVICE_KEY, deviceId)
+writeLS(LEGACY_KEY, deviceId)
+// 双保险：localStorage 被清时还能从 cookie 找回同一身份
+document.cookie = `dond_device=${encodeURIComponent(deviceId)}; path=/; max-age=31536000; SameSite=Lax`
+const voterId = deviceId
+
+const choiceKey = `dond.choice.${tableNo}.${deviceId}`
+function loadChoice() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(choiceKey) || 'null')
+    if (raw && raw.round) {
+      myChoice = raw.choice
+      myRound = raw.round
+      myVersion = raw.version ?? null
+      myEpoch = raw.epoch ?? 0
+    }
+  } catch {
+    /* ignore */
+  }
+}
+function saveChoice() {
+  try {
+    if (myChoice && myRound) localStorage.setItem(choiceKey, JSON.stringify({ choice: myChoice, round: myRound, version: myVersion, epoch: myEpoch }))
+    else localStorage.removeItem(choiceKey)
+  } catch {
+    /* ignore */
+  }
+}
+loadChoice()
+
+/* 网络抖动时暂存最后一次投票，恢复后自动补交 */
+let pendingVote = null
+let flushing = false
+const pendingKey = `dond.pending.${tableNo}.${deviceId}`
+try {
+  const raw = JSON.parse(localStorage.getItem(pendingKey) || 'null')
+  if (raw && raw.choice && raw.round) pendingVote = raw
+} catch {
+  /* ignore */
+}
+function savePending() {
+  try {
+    if (pendingVote) localStorage.setItem(pendingKey, JSON.stringify(pendingVote))
+    else localStorage.removeItem(pendingKey)
+  } catch {
+    /* ignore */
+  }
+}
+async function flushPending() {
+  if (!pendingVote || flushing || !view) return
+  const t = view.table
+  if (pendingVote.round !== t.roundNo || t.roundStatus !== 'open' || t.stage !== 'offered') return
+  // 报价已改版：旧版本的待补交投票直接作废
+  if (pendingVote.version != null && t.offerVersion != null && pendingVote.version !== t.offerVersion) {
+    pendingVote = null
+    savePending()
+    toast('报价已更新，请重新投票', true)
+    render()
+    return
+  }
+  flushing = true
+  const choice = pendingVote.choice
+  const version = pendingVote.version ?? t.offerVersion ?? null
+  try {
+    const res = await api('/api/join/vote', { deviceId, tableNo, choice, offerVersion: version })
+    pendingVote = null
+    savePending()
+    myChoice = choice
+    myRound = t.roundNo
+    myVersion = version
+    myEpoch = res.data?.table?.revoteEpoch ?? myEpoch
+    saveChoice()
+    toast('网络好了，刚才的选择已经替你交上去了')
+    apply(res.data)
+  } catch (err) {
+    if (!err.status || err.status >= 500) {
+      // 服务还没恢复（断网或 5xx）：保留本地待补交，下一轮继续试
+      return
+    }
+    pendingVote = null
+    savePending()
+    toast(err.message || '补交没成功，请重新选一次', true)
+    render()
+  } finally {
+    flushing = false
+  }
+}
+
+function setConn() {
+  connEl.classList.toggle('off', !online)
+  connEl.title = online ? '已连上现场' : '正在重连'
+  offlineEl.classList.toggle('hidden', online || !loaded)
+}
+
+function apply(data) {
+  if (!data) return
+  if (data.sessionId && sessionSeen && data.sessionId !== sessionSeen) {
+    // 换场次（重新开局）：身份不变，只清掉上一场的本轮选择
+    myChoice = null
+    myRound = null
+    pendingVote = null
+    saveChoice()
+    savePending()
+    toast('活动已重新开始，已自动切换到新场次')
+  }
+  if (data.sessionId) {
+    sessionSeen = data.sessionId
+    writeLS('dond.session', data.sessionId)
+  }
+  view = data
+  loaded = true
+  const version = data.table.offerVersion ?? null
+  if (myRound != null && myRound !== data.table.roundNo) {
+    myChoice = null
+    myRound = null
+    myVersion = null
+    myEpoch = 0
+    saveChoice()
+  }
+  const epoch = data.table.revoteEpoch ?? 0
+  if (myChoice && myRound === data.table.roundNo && epoch !== myEpoch) {
+    // 后台「重新开放投票」：重开轮次变了，旧票作废，本机立即解锁（实时广播也能触发）
+    myChoice = null
+    myRound = null
+    myVersion = null
+    saveChoice()
+    toast('后台已重新开放投票，请重新选择', true)
+  } else if (data.myChoice && data.myChoiceRound === data.table.roundNo) {
+    myChoice = data.myChoice
+    myRound = data.table.roundNo
+    myVersion = data.myChoiceVersion ?? version
+    myEpoch = epoch
+    saveChoice()
+  } else if (data.myChoice === null && myChoice && myRound === data.table.roundNo) {
+    // 后台「重新开放投票」：服务端已把旧票作废，本机解锁重新选择
+    myChoice = null
+    myRound = null
+    myVersion = null
+    saveChoice()
+    toast('后台已重新开放投票，请重新选择', true)
+  } else if (myRound === data.table.roundNo && myChoice) {
+    // 银行家改价后旧票作废：本机已投的版本和服务端最新版本不一致，复位并提示重新投票
+    const stale = myVersion != null && version != null && myVersion !== version
+    if (stale) {
+      myChoice = null
+      myRound = null
+      myVersion = null
+      saveChoice()
+      toast('报价已更新，请重新投票', true)
+    }
+    // 同版本下实时广播不带本机投票字段：保留本地已确认状态，避免刚提交就被解锁
+  }
+  // 批次或报价版本变化时，清掉未提交的本地选择
+  if (picked && (picked.round !== data.table.roundNo || picked.version !== version)) {
+    picked = null
+  }
+  if (myChoice) {
+    picked = null
+  }
+  render()
+  flushPending()
+}
+
+async function refresh() {
+  if (!tableNo) return
+  try {
+    const res = await api(`/api/join/state?t=${tableNo}&device=${encodeURIComponent(deviceId)}`)
+    online = true
+    setConn()
+    apply(res.data)
+  } catch (err) {
+    if (err.status === 409) {
+      fatal = err.message
+      render()
+    } else if (err.status === 404) {
+      fatal = '这个桌号没找到，请看看桌卡上的数字'
+      render()
+    }
+  }
+}
+
+async function vote(choice) {
+  if (pending || !view) return
+  const round = view.table.roundNo
+  const offerVersion = view.table.offerVersion ?? null
+  if (view.table.roundStatus !== 'open' || view.table.stage !== 'offered') return
+  pending = true
+  render()
+  try {
+    const res = await api('/api/join/vote', { deviceId, tableNo, choice, offerVersion })
+    myChoice = choice
+    myRound = round
+    myVersion = offerVersion
+    myEpoch = res.data?.table?.revoteEpoch ?? myEpoch
+    picked = null
+    saveChoice()
+    pendingVote = null
+    savePending()
+    if (navigator.vibrate) navigator.vibrate(25)
+    toast(choice === 'deal' ? '已确认：接受这个价，这次报价内不能再改' : '已确认：不要，继续开箱，这次报价内不能再改')
+    apply(res.data)
+  } catch (err) {
+    if (!err.status || err.status >= 500) {
+      // 断网或服务端 5xx：都当作「暂时交不上」，先存本地，恢复后自动补交
+      pendingVote = { choice, round, version: offerVersion }
+      savePending()
+      toast(
+        err.status ? '现场服务暂时没响应，先把你的选择记下了，恢复后自动交' : '网络不太稳，先把你的选择记下了，网好了自动交',
+        true
+      )
+    } else if (err.status === 409 && /已确认/.test(err.message || '')) {
+      // 同一报价版本已确认过：锁定，需银行家改价或重新开放投票
+      if (err.data?.data) apply(err.data.data)
+      else await refresh()
+      toast(err.message || '已确认，不能修改', true)
+    } else if (err.status === 409 && err.data?.offerVersion != null) {
+      // 报价已被改价：旧版本票作废，复位并自动刷新到最新报价
+      myChoice = null
+      myRound = null
+      myVersion = null
+      picked = null
+      saveChoice()
+      pendingVote = null
+      savePending()
+      if (err.data.data) apply(err.data.data)
+      else await refresh()
+      toast('报价已更新，请重新投票', true)
+    } else if (/刷新/.test(err.message || '')) {
+      await refresh()
+      toast('已重新连上，请再选一次', true)
+    } else {
+      toast(err.message || '没交上去，请再点一次', true)
+    }
+  } finally {
+    pending = false
+    render()
+  }
+}
+
+/* ---------------------------------- 渲染 ---------------------------------- */
+
+function tiersCard() {
+  const tiers = (view?.table?.tiers ?? []).slice().sort((a, b) => a.amount - b.amount)
+  if (!tiers.length) return ''
+  const left = tiers.filter((t) => !t.out).length
+  return `
+    <section class="amts">
+      <div class="sec-head">
+        <span class="eyebrow">剩余金额</span>
+        <span class="count">${left} / ${tiers.length} 档未开</span>
+      </div>
+      <div class="grid">
+        ${tiers.map((t) => `<div class="cell ${t.out ? 'off' : ''}">${fmtYuan(t.amount)}</div>`).join('')}
+      </div>
+    </section>`
+}
+
+function waitingView(reason, desc) {
+  const current = view?.currentTableNo
+  const t = view?.table
+  return `
+    <div class="spacer"></div>
+    <section class="hero">
+      <svg class="emblem" viewBox="0 0 40 40" fill="none" stroke="currentColor" aria-hidden="true">
+        <rect x="1" y="1" width="38" height="38" stroke-width="1"/>
+        <rect x="6" y="6" width="28" height="28" stroke-width=".8" opacity=".65"/>
+        <path d="M20 6v28M6 20h28" stroke-width=".8" opacity=".5"/>
+        <path d="M20 13.5l6.5 6.5-6.5 6.5-6.5-6.5z" stroke-width="1"/>
+      </svg>
+      <p class="eyebrow">${esc(reason)}</p>
+      <p class="offer"><span>${tableNo ? String(tableNo).padStart(2, '0') : '—'}</span><span class="slash">桌</span></p>
+      <p class="meta">${desc}</p>
+    </section>
+    <div class="spacer"></div>
+    <section class="vote">
+      <div class="sec-head">
+        <span class="eyebrow">现在进度</span>
+        <span class="badge">${esc(reason)}</span>
+      </div>
+      <div class="kv"><span>现在轮到</span><b>${current ? `员工 ${current} 桌` : '还没开始'}</b></div>
+      ${t ? `<div class="kv"><span>本桌已加入</span><b>${t.joined ?? t.voteBase ?? 0} 人</b></div>` : ''}
+      <div class="kv"><span>银行家奖金池</span><b>${money(view?.leaderPool ?? 0)}</b></div>
+    </section>
+    <div class="spacer-s"></div>
+    ${tiersCard()}`
+}
+
+function openingView() {
+  const t = view.table
+  const done = t.openedCount ?? 0
+  const total = t.openTotal ?? 11
+  const steps = Array.from({ length: total }, (_, i) => `<i class="${i < done ? 'on' : i === done ? 'now' : ''}"></i>`).join('')
+  return `
+    <div class="spacer"></div>
+    <section class="hero">
+      <p class="eyebrow">正在开箱</p>
+      <p class="offer"><span>${done}</span><span class="slash">/ ${total} 箱</span></p>
+      <p class="meta"><span>桌上还剩 <b>${t.remainingCount}</b> 个箱子</span><i></i><span>你们的箱子 <b>#${String(t.initialNo ?? 0).padStart(2, '0')}</b></span></p>
+    </section>
+    <div class="spacer"></div>
+    <section class="vote">
+      <div class="sec-head">
+        <span class="eyebrow">现场进度</span>
+        <span class="badge">正在开箱</span>
+      </div>
+      <p class="status-copy">上一箱开完就接着开下一箱；银行家随时可以叫停报价，叫停后这里会提示准备投票。</p>
+      <div class="steps">${steps}</div>
+    </section>
+    <div class="spacer-s"></div>
+    ${tiersCard()}`
+}
+
+/** v1.2.5：银行家「我要报价」叫停，开箱暂停、等待报价 */
+function calledView() {
+  const t = view.table
+  const done = t.openedCount ?? 0
+  const total = t.openTotal ?? 11
+  return `
+    <div class="spacer"></div>
+    <section class="hero">
+      <p class="eyebrow">银行家叫停</p>
+      <p class="offer"><span>${done}</span><span class="slash">/ ${total} 箱</span></p>
+      <p class="meta"><span>开箱已暂停</span><i></i><span>桌上还剩 <b>${t.remainingCount}</b> 个箱子</span></p>
+    </section>
+    <div class="spacer"></div>
+    <section class="vote">
+      <div class="sec-head">
+        <span class="eyebrow">下一步</span>
+        <span class="badge">准备报价</span>
+      </div>
+      <p class="status-copy"><b>银行家叫停，准备报价。</b>报价一出，这里会自动变成「接受这个价 / 不要，继续开」两个按钮。</p>
+    </section>
+    <div class="spacer-s"></div>
+    ${tiersCard()}`
+}
+
+function voteView() {
+  const t = view.table
+  const total = t.votes.deal + t.votes.noDeal
+  const dp = pct(t.votes.deal, total)
+  const canVote = t.roundStatus === 'open' && t.stage === 'offered'
+  const locked = !!myChoice && myVersion === (t.offerVersion ?? null)
+  const pick = picked && picked.round === t.roundNo && picked.version === (t.offerVersion ?? null) ? picked.choice : null
+  const active = locked ? myChoice : pick
+  const pickLabel = (c) => (c === 'deal' ? '接受这个价' : '不要，继续开')
+  const base = t.voteBase ?? t.joined ?? 0
+  return `
+    <div class="spacer"></div>
+    <section class="hero">
+      <svg class="emblem" viewBox="0 0 40 40" fill="none" stroke="currentColor" aria-hidden="true">
+        <rect x="1" y="1" width="38" height="38" stroke-width="1"/>
+        <rect x="6" y="6" width="28" height="28" stroke-width=".8" opacity=".65"/>
+        <path d="M20 6v28M6 20h28" stroke-width=".8" opacity=".5"/>
+        <path d="M20 13.5l6.5 6.5-6.5 6.5-6.5-6.5z" stroke-width="1"/>
+      </svg>
+      <p class="eyebrow">银行家报价${t.offerVersion ? ` · 第 ${t.offerVersion} 次` : ''}</p>
+      <p class="offer"><span class="cur">¥</span><span>${fmtYuan(t.offer ?? 0)}</span></p>
+      <p class="meta"><span>剩余 <b>${t.remainingCount}</b> 箱</span><i></i><span>本桌 <b>${base}</b> 人</span></p>
+    </section>
+    <div class="spacer"></div>
+    <section class="vote">
+      <div class="sec-head">
+        <span class="eyebrow">全桌投票</span>
+        <span class="badge">${locked ? '已确认' : canVote ? '待投票' : '已截止'}</span>
+      </div>
+      <div class="btns">
+        <button class="v deal ${active === 'deal' ? 'sel' : ''}" data-choice="deal" ${canVote && !pending && !locked ? '' : 'disabled'}>
+          <span class="k">DEAL</span><span class="z">接受报价</span>
+        </button>
+        <button class="v ${active === 'no_deal' ? 'sel' : ''}" data-opt="nodeal" data-choice="no_deal" ${canVote && !pending && !locked ? '' : 'disabled'}>
+          <span class="k">NO DEAL</span><span class="z">继续开箱</span>
+        </button>
+      </div>
+      <div class="tally">
+        <div class="bar"><i style="width:${dp}%"></i></div>
+        <span class="tally-t">已投 ${total} / ${base}</span>
+      </div>
+      <p class="note">${locked ? '已确认，这次报价内不能再改。' : canVote ? '选择可以自由切换，点「提交」立即生效并锁定。' : '桌代表已经定了，这次报价不能再改。'}</p>
+      <p class="result">DEAL <b>${t.votes.deal}</b> 票 · NO DEAL <b>${t.votes.noDeal}</b> 票</p>
+      <button class="submit vote-submit" data-submit ${canVote && !pending && pick && !locked ? '' : 'disabled'}>
+        ${locked ? '已确认，不能修改' : pick ? `提交：${pickLabel(pick)}` : '先选一个再提交'}
+      </button>
+    </section>
+    <div class="spacer-s"></div>
+    ${tiersCard()}`
+}
+
+function resultView() {
+  const t = view.table
+  const s = t.settle
+  if (!s) return waitingView('本桌结束了', '正在算最后的金额，稍等一下…')
+  const diffUp = s.employeeDiff > 0
+  const early = !!s.earlyOpen
+  const autoFinal = !!s.autoFinal
+  const forfeited = s.poolDeltaSource === 'forfeited_offer'
+  const noDealLike = early || autoFinal || s.decision !== 'deal'
+  const rounds = (t.rounds || []).filter((r) => r.offer != null)
+  const last = rounds[rounds.length - 1]
+  return `
+    <div class="spacer"></div>
+    <section class="hero">
+      <p class="eyebrow">本桌拿到的奖金</p>
+      <p class="offer"><span class="cur">¥</span><span>${fmtYuan(s.employeePrize)}</span></p>
+      <p class="meta"><span class="res-tag ${early || autoFinal || s.decision === 'deal' ? '' : 'nodeal'}">${
+        early ? '提前开箱' : autoFinal ? '全部开完' : s.decision === 'deal' ? '接受报价' : '继续开箱'
+      }</span><i></i><span>奖金由本桌自己商量怎么分</span></p>
+    </section>
+    <div class="spacer"></div>
+    <section class="vote">
+      <div class="sec-head">
+        <span class="eyebrow">结算明细</span>
+        <span class="badge">已完成</span>
+      </div>
+      <div class="kv"><span>银行家报价</span><b>${forfeited ? `${money(s.bankerOffer)}（作废）` : early || autoFinal ? (s.abandonedOffer ? `${money(s.bankerOffer)}（没用到）` : '这次没用报价') : money(s.bankerOffer)}</b></div>
+      <div class="kv"><span>你们箱子里的钱</span><b>${money(s.caseAmount)}</b></div>
+      ${forfeited ? `<div class="kv"><span>作废报价差额</span><b class="up">${money(s.forfeitedDelta ?? 0)} 补进奖金池</b></div>` : ''}
+      <div class="kv"><span>差价</span><b class="${!noDealLike && s.employeeDiff > 0 ? 'up' : !noDealLike && s.employeeDiff < 0 ? 'down' : ''}">${noDealLike ? '不比较差价' : signed(s.employeeDiff)}</b></div>
+      <div class="kv"><span>银行家奖金池</span><b class="${s.poolDelta > 0 ? 'up' : s.poolDelta < 0 ? 'down' : ''}">${money(s.poolBefore)} → ${money(s.poolAfter)}</b></div>
+      ${last ? `<div class="kv"><span>本桌投票</span><b>DEAL ${last.votes.deal} : ${last.votes.noDeal} NO DEAL</b></div>` : ''}
+      <p class="status-copy">${
+        forfeited
+          ? '你们选择了开箱，桌上那份报价作废；报价高于箱内金额的差额已补进银行家奖金池。'
+          : early
+            ? '累计开满后提前开自己的箱子，箱子里的钱就是奖金，不比差价，银行家奖金池不变。'
+            : autoFinal
+              ? '箱子全部开完自动结束，箱子里的钱就是奖金，不比差价，银行家奖金池不变。'
+              : diffUp
+                ? '报价比箱子里的钱多，多出来的部分就是本桌的奖金。'
+                : s.employeeDiff < 0
+                  ? '报价比箱子里的钱少，少掉的部分补进银行家奖金池。'
+                  : ''
+      }</p>
+    </section>
+    <div class="spacer-s"></div>`
+}
+
+function manualEntry() {
+  let lastSession = sessionParam
+  if (!lastSession) {
+    try {
+      lastSession = localStorage.getItem('dond.session') || ''
+    } catch {
+      lastSession = ''
+    }
+  }
+  return `<section class="vote">
+    <div class="sec-head">
+      <span class="eyebrow">手动进入</span>
+      <span class="badge">备用</span>
+    </div>
+    <form id="manualForm">
+      <label class="eyebrow" for="manualTable">你们是几号桌</label>
+      <input class="input" id="manualTable" inputmode="numeric" placeholder="填桌卡上的数字，比如 3" value="${tableNo || ''}" />
+      <label class="eyebrow" for="manualSession" style="display:block;margin-top:8px">活动编号（不用填）</label>
+      <input class="input" id="manualSession" autocomplete="off" placeholder="扫码进不来时再用" value="${esc(lastSession)}" />
+      <button class="mini-btn gold" type="submit" style="width:100%;margin-top:10px">进入本桌</button>
+    </form>
+    <p class="note" style="margin-top:8px">一般扫码就能进，这里只是备用。本机识别码 ${esc(deviceId)}</p>
+  </section>`
+}
+
+function render() {
+  const t = view?.table
+  hdNoEl.textContent = tableNo ? String(tableNo).padStart(2, '0') : '—'
+  hdNameEl.textContent = '员工桌'
+  hdProgEl.textContent = t ? `已开 ${t.openedCount ?? 0} / ${t.openTotal ?? 11} 箱` : '连接中'
+  document.body.dataset.state = 'unvoted'
+
+  if (fatal) {
+    viewEl.innerHTML = `
+      <div class="spacer"></div>
+      <section class="hero">
+        <p class="eyebrow">无法进入</p>
+        <p class="offer"><span>!</span></p>
+        <p class="meta">${esc(fatal)}</p>
+      </section>
+      <div class="spacer"></div>
+      ${manualEntry()}
+      <div class="spacer-s"></div>`
+    return
+  }
+  if (!tableNo) {
+    viewEl.innerHTML = `
+      <div class="spacer"></div>
+      <section class="hero">
+        <p class="eyebrow">请扫桌上的二维码</p>
+        <p class="offer"><span>?</span></p>
+        <p class="meta">扫完会自动认出你们是哪一桌，不用输任何东西</p>
+      </section>
+      <div class="spacer"></div>
+      ${manualEntry()}
+      <div class="spacer-s"></div>`
+    return
+  }
+
+  if (!view) {
+    viewEl.innerHTML = `
+      <div class="spacer"></div>
+      <section class="hero">
+        <p class="eyebrow">正在连现场</p>
+        <p class="offer"><span>${String(tableNo).padStart(2, '0')}</span><span class="slash">桌</span></p>
+        <p class="meta">马上就好，别关掉页面</p>
+      </section>
+      <div class="spacer"></div>`
+    return
+  }
+
+  if (t.stage === 'settled') {
+    document.body.dataset.state = 'locked'
+    viewEl.innerHTML = resultView()
+    return
+  }
+
+  if (t.no !== view.currentTableNo) {
+    const reason = view.currentTableNo ? `现在轮到员工 ${view.currentTableNo} 桌` : '还没开始'
+    viewEl.innerHTML = waitingView('还没轮到你们', `${esc(reason)}。轮到时这页会自动变，不用刷新，也别关掉。`)
+    return
+  }
+
+  if (t.stage === 'waiting') {
+    viewEl.innerHTML = waitingView('马上就到你们', '主持人正在准备这一桌，页面会自动更新。')
+    return
+  }
+
+  if (t.stage === 'selecting') {
+    viewEl.innerHTML = waitingView('桌代表先挑一个箱子', '桌代表在台上说一个箱号，工作人员会帮忙确认。选完就开始开箱。')
+    return
+  }
+
+  if (t.stage === 'opening') {
+    viewEl.innerHTML = openingView()
+    return
+  }
+
+  if (t.stage === 'called') {
+    viewEl.innerHTML = calledView()
+    return
+  }
+
+  if (t.stage === 'offered' || t.stage === 'decided') {
+    const locked = !!myChoice && myVersion === (t.offerVersion ?? null)
+    const pick = picked && picked.round === t.roundNo && picked.version === (t.offerVersion ?? null) ? picked.choice : null
+    document.body.dataset.state = locked ? 'locked' : pick ? 'voted' : 'unvoted'
+    viewEl.innerHTML = voteView()
+    return
+  }
+
+  viewEl.innerHTML = waitingView('稍等一下', '现场正在操作，这里马上会更新。')
+}
+
+viewEl.addEventListener('click', (e) => {
+  if (e.target.closest('[data-submit]')) {
+    if (myChoice) return toast('已确认，这次报价内不能再改', true)
+    if (!picked) return
+    vote(picked.choice)
+    return
+  }
+  const btn = e.target.closest('[data-choice]')
+  if (btn) {
+    if (pending || !view) return
+    if (view.table.roundStatus !== 'open' || view.table.stage !== 'offered') return
+    if (myChoice) return toast('已确认，这次报价内不能再改', true)
+    picked = { choice: btn.dataset.choice, round: view.table.roundNo, version: view.table.offerVersion ?? null }
+    render()
+  }
+})
+
+viewEl.addEventListener('submit', (e) => {
+  if (e.target.id !== 'manualForm') return
+  e.preventDefault()
+  const n = Number(document.getElementById('manualTable')?.value)
+  if (!Number.isInteger(n) || n < 1 || n > 12) return toast('桌号填 1 到 12 之间的数字', true)
+  location.href = `/join?t=${n}`
+})
+
+/* ------------------------- 底部「本机识别码」入口 -------------------------
+ * 换手机 / 清了缓存 / 没投上票时，把识别码给工作人员即可找回本机身份。
+ */
+const deviceSheet = document.getElementById('deviceSheet')
+const deviceCodeEl = document.getElementById('deviceCode')
+document.getElementById('deviceEntry')?.addEventListener('click', () => {
+  if (deviceCodeEl) deviceCodeEl.textContent = deviceId
+  deviceSheet?.classList.remove('hidden')
+})
+document.getElementById('deviceClose')?.addEventListener('click', () => deviceSheet?.classList.add('hidden'))
+deviceSheet?.addEventListener('click', (e) => {
+  if (e.target === deviceSheet) deviceSheet.classList.add('hidden')
+})
+document.getElementById('deviceCopy')?.addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(deviceId)
+    toast('识别码已复制')
+  } catch {
+    // 局域网 http 下没有剪贴板权限：选中文本，提示长按复制
+    if (deviceCodeEl) {
+      const range = document.createRange()
+      range.selectNodeContents(deviceCodeEl)
+      const sel = window.getSelection()
+      sel?.removeAllRanges()
+      sel?.addRange(range)
+    }
+    toast('请长按上面的识别码复制', true)
+  }
+})
+
+if (tableNo) {
+  refresh()
+  createRealtime({
+    role: 'staff',
+    tableNo,
+    onMessage(msg) {
+      if (msg.type === 'table_state') apply(msg.state)
+    },
+    onStatus(on) {
+      online = on
+      setConn()
+      if (on) refresh()
+    }
+  })
+  setInterval(() => {
+    if (!online) refresh()
+    else flushPending()
+  }, 5000)
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) refresh()
+  })
+}
+
+startVersionWatch()
+setConn()
+render()

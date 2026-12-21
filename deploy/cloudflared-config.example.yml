@@ -1,0 +1,23 @@
+# Cloudflare 命名隧道示例（固定域名，需 Cloudflare 账号与自有域名）
+# 临时演示用「公网隧道.bat」即可，无需本文件。
+#
+# 1. 安装 cloudflared 并登录：
+#      cloudflared tunnel login
+# 2. 创建隧道并记下 Tunnel ID：
+#      cloudflared tunnel create annual-game
+# 3. 把下面的 <TUNNEL_ID> 替换为实际 ID，文件放到 %USERPROFILE%\.cloudflared\config.yml
+# 4. 绑定域名：
+#      cloudflared tunnel route dns annual-game game.example.com
+# 5. 启动：
+#      cloudflared tunnel run annual-game
+# 6. 启动服务时设置公网地址（或在 data\public-base.txt 写入该地址）：
+#      set PUBLIC_BASE_URL=https://game.example.com
+#      npm run serve
+
+tunnel: <TUNNEL_ID>
+credentials-file: C:\Users\<你的用户名>\.cloudflared\<TUNNEL_ID>.json
+
+ingress:
+  - hostname: game.example.com
+    service: http://localhost:8787
+  - service: http_status:404

@@ -1,0 +1,380 @@
+/**
+ * 银行家端 · A 稿（宫墙朱金）v1.3.0
+ * 只展示：阶段与是否轮到报价、剩余金额 12 档、AI 提示、报价与改价。
+ * 不展示、也不接收任何投票人数 / 票数 / 比例字段。
+ */
+import { api, createRealtime, fmtYuan, startVersionWatch } from '/common/live.js'
+
+const $ = (id) => document.getElementById(id)
+const appEl = $('app')
+const toastEl = $('toast')
+
+let S = null
+let state = 'waiting'
+let editing = false
+let submitting = false
+let draft = null
+let hintLoading = false
+let timer = null
+let toastTimer = null
+
+function flash(msg, isError = false, ms = 2200) {
+  toastEl.textContent = msg
+  toastEl.classList.toggle('err', isError)
+  toastEl.classList.add('on')
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => toastEl.classList.remove('on'), ms)
+}
+
+function setConn(on) {
+  $('conn').classList.toggle('off', !on)
+  $('conn').title = on ? '实时连接' : '同步中'
+}
+
+async function load() {
+  try {
+    S = await api('/api/banker/state')
+    render()
+  } catch {
+    setConn(false)
+  }
+}
+function scheduleLoad() {
+  clearTimeout(timer)
+  timer = setTimeout(load, 300)
+}
+
+/* ------------------------------- 状态机 ------------------------------- */
+
+function computeState(t) {
+  if (t.stage === 'settled' || t.stage === 'decided') return 'waiting'
+  if (t.stage === 'offered') {
+    if (t.roundStatus !== 'open') return 'waiting'
+    return editing ? 'open' : 'submitted'
+  }
+  if (t.stage === 'called') return t.offerLeft > 0 ? 'open' : 'waiting'
+  if (t.stage === 'opening') return t.offerLeft > 0 ? 'open' : 'waiting'
+  return 'waiting'
+}
+
+function canRevise(t) {
+  const max = t.maxRevisionsPerOffer ?? 1
+  return max > 0 && (t.offerRevisions ?? 0) < max
+}
+
+function maxYuan() {
+  return Math.max(1, Math.round((S?.table.maxAmount ?? 300000) / 100))
+}
+function clampYuan(v) {
+  const n = Math.round(Number(v) || 0)
+  return Math.min(maxYuan(), Math.max(0, Math.round(n / 10) * 10))
+}
+function stageCalled(t) {
+  return t.stage === 'called'
+}
+
+function whatFor(t) {
+  if (state === 'open') {
+    if (stageCalled(t)) return { badge: '已叫停', turn: '已叫停，请立即报价' }
+    if (editing) return { badge: '可改价', turn: '修改本次报价' }
+    return { badge: '待报价', turn: '轮到你报价' }
+  }
+  if (state === 'submitted') return { badge: '已报价', turn: '报价已提交，等待本轮结束' }
+  if (t.stage === 'settled') return { badge: '已结算', turn: '本桌已结算' }
+  if (t.stage === 'decided') return { badge: '已锁定', turn: '桌代表已确认，等待结算' }
+  if (t.stage === 'offered') return { badge: '已锁定', turn: '本次报价已锁定' }
+  if (t.stage === 'waiting' || t.stage === 'selecting') {
+    return { badge: '等待中', turn: `等待员工 ${t.no} 桌开始并选定初始箱` }
+  }
+  if ((t.offerLeft ?? 0) <= 0) {
+    return { badge: '等待中', turn: `本桌 ${t.offerLimit ?? 3} 次报价已用完` }
+  }
+  return { badge: '开箱中', turn: '银行家可点「我要报价」叫停开箱' }
+}
+
+/* ------------------------------- 渲染 ------------------------------- */
+
+function currentYuan(t) {
+  // v1.3.2：显示与提交共用同一取值。draft===null 表示尚未输入；
+  // draft===0 表示用户主动清空，不能再回退到 AI 建议值。
+  if (draft !== null) return draft
+  if (editing || state === 'open') {
+    if (t.offer != null) return Math.round(t.offer / 100)
+    if (t.aiHint?.offer) return clampYuan(t.aiHint.offer / 100)
+    return 0
+  }
+  return t.offer != null ? Math.round(t.offer / 100) : 0
+}
+
+function render() {
+  if (!S) return
+  const t = S.table
+  state = computeState(t)
+  appEl.dataset.state = state === 'open' ? 'open' : state === 'submitted' ? 'submitted' : 'waiting'
+  document.body.dataset.state = appEl.dataset.state
+
+  $('tableLine').textContent = `员工 ${String(t.no).padStart(2, '0')} 桌`
+
+  const w = whatFor(t)
+  $('badge').textContent = w.badge
+  $('turn').textContent = w.turn
+
+  // 12 档：已开置灰划线，未开高亮（只给金额，不给箱号）
+  const tiers = (t.tiers ?? []).slice().sort((a, b) => a.amount - b.amount)
+  const outCount = tiers.filter((x) => x.out).length
+  $('tierCount').textContent = `${outCount} / ${tiers.length} 档已开`
+  $('tierGrid').innerHTML = tiers
+    .map((x) => `<div class="cell ${x.out ? 'off' : ''}">${fmtYuan(x.amount)}</div>`)
+    .join('')
+
+  // 报价数字
+  const value = currentYuan(t)
+  $('qval').textContent = value > 0 ? fmtYuan(value * 100) : '0'
+  $('qtag').textContent =
+    state === 'submitted' ? '已提交' : state === 'open' ? (editing ? '改价' : '草稿') : '已锁定'
+
+  renderAI(t)
+
+  // 键盘仅在 open 可点
+  $('pad').querySelectorAll('.key').forEach((b) => {
+    b.disabled = state !== 'open' || submitting
+  })
+
+  // 主按钮：open 时按阶段显示「我要报价（叫停）」或「提交报价」
+  const submit = $('submit')
+  const qfoot = $('qfoot')
+  submit.hidden = state !== 'open'
+  qfoot.hidden = state !== 'submitted'
+  if (state === 'open') {
+    const callMode = t.stage === 'opening' && !stageCalled(t) && !editing
+    submit.textContent = callMode
+      ? submitting
+        ? '正在叫停…'
+        : '我要报价'
+      : submitting
+        ? '提交中…'
+        : editing
+          ? '保存报价'
+          : '提交报价'
+    submit.disabled = submitting || (callMode ? (t.offerLeft ?? 0) <= 0 : value <= 0)
+  }
+  if (state === 'submitted') {
+    $('qstatus').textContent = '已提交 · 等待本轮结束'
+    const mod = $('modify')
+    mod.hidden = !canRevise(t)
+    mod.disabled = !canRevise(t)
+  }
+
+  renderSheet(t)
+}
+
+function renderAI(t) {
+  const used = (t.aiHintLeft ?? 0) <= 0
+  const locked = state !== 'open'
+  const ai = $('ai')
+  const kind = used ? 'used' : locked ? 'locked' : 'ready'
+  ai.dataset.ai = kind
+  ai.classList.toggle('is-off', kind !== 'ready')
+  ai.disabled = kind !== 'ready' || hintLoading
+  $('aiMain').textContent = hintLoading
+    ? 'AI 正在计算…'
+    : used
+      ? 'AI 提示已用完'
+      : locked
+        ? 'AI 提示已锁定'
+        : 'AI 提示 · 本桌 1 次'
+  $('aiMeta').textContent = hintLoading ? '正在按剩余金额计算' : used ? '已使用' : locked ? '本轮已锁定' : '仅大屏展示'
+}
+
+function renderHintOut(t) {
+  const hint = t.aiHint
+  const box = $('hintOut')
+  if (!hint) {
+    box.hidden = true
+    box.innerHTML = ''
+    return
+  }
+  box.hidden = false
+  box.innerHTML = `
+    <div class="hr"><span>AI 建议报价</span><b>¥${fmtYuan(hint.offer)}</b></div>
+    <div class="hr"><span>参考区间</span><span>¥${fmtYuan(hint.low)} – ¥${fmtYuan(hint.high)}</span></div>
+    ${hint.reason ? `<p>${hint.reason}</p>` : ''}`
+}
+
+function renderSheet(t) {
+  const earlyNeed = t.earlyOpenAfter ?? S.earlyOpenAfter ?? 5
+  const hint = t.aiHint
+  $('sheetRules').innerHTML = `
+    <li><b>AI 提示</b>每桌 1 次，点击后给出建议报价与区间，结果只在本机与大屏展示。</li>
+    <li>每桌最多报价 <b>${t.offerLimit ?? S.offerLimit ?? 3}</b> 次；本次报价待决时可改价 <b>${t.maxRevisionsPerOffer ?? 1}</b> 次。</li>
+    <li>开箱阶段可点「我要报价」叫停开箱；叫停不计报价次数，真正提交报价才算一次。</li>
+    <li>报价须为 10 元整数倍且不超过最高档；桌代表确认后本次报价锁定，不能再改。</li>
+    <li>累计开满 <b>${earlyNeed}</b> 箱后，桌代表可提前开箱直接结算。</li>`
+  const reco = hint
+    ? `<div class="ai-reco"><div class="ar-h">AI 建议报价 <b>¥${fmtYuan(hint.offer)}</b></div><div class="ar-s">参考区间 ¥${fmtYuan(hint.low)} – ¥${fmtYuan(hint.high)}</div>${hint.reason ? `<p>${hint.reason}</p>` : ''}</div>`
+    : ''
+  const history = (S.history ?? []).slice().reverse()
+  $('sheetHistory').innerHTML =
+    reco +
+    (history.length
+      ? history
+          .map(
+            (h) => `<div class="h-row">
+            <span>${h.offerVersion ? `第 ${h.offerVersion} 次报价` : '报价'}</span>
+            <b>¥${fmtYuan(h.offer)}</b>
+          </div>`
+          )
+          .join('')
+      : '<p class="h-empty">暂无报价记录</p>')
+}
+
+/* ------------------------------- 交互 ------------------------------- */
+
+function setDraftFromPad(key) {
+  if (!S || state !== 'open') return
+  if (key === 'clear') draft = 0
+  else {
+    const base = draft === null ? 0 : draft
+    const next = `${base > 0 ? base : ''}${key}`.slice(0, 7)
+    draft = Math.min(maxYuan(), Number(next) || 0)
+  }
+  render()
+}
+
+$('pad').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-key]')
+  if (!btn || btn.disabled) return
+  setDraftFromPad(btn.dataset.key)
+})
+
+$('submit').addEventListener('click', () => {
+  if (!S || submitting) return
+  const t = S.table
+  if (state !== 'open') return
+  const callMode = t.stage === 'opening' && !stageCalled(t) && !editing
+  if (callMode) {
+    if ((t.offerLeft ?? 0) <= 0) return flash('本桌报价次数已用完，不能再叫停', true)
+    return callStop()
+  }
+  submitOffer()
+})
+
+$('modify').addEventListener('click', () => {
+  if (!S || state !== 'submitted') return
+  if (!canRevise(S.table)) return
+  editing = true
+  draft = S.table.offer != null ? Math.round(S.table.offer / 100) : 0
+  render()
+})
+
+$('ai').addEventListener('click', () => useHint())
+$('btnRules').addEventListener('click', () => openSheet(true))
+$('btnCloseSheet').addEventListener('click', () => openSheet(false))
+$('sheetMask').addEventListener('click', () => openSheet(false))
+
+function openSheet(on) {
+  $('sheet').classList.toggle('on', on)
+  $('sheetMask').classList.toggle('on', on)
+}
+
+/* ------------------------------ 叫停 / 报价 ------------------------------ */
+
+let stopLoading = false
+
+async function callStop() {
+  if (!S || stopLoading) return
+  const t = S.table
+  if (t.stage === 'called') return flash('已叫停，请直接填写并提交报价', true)
+  if (t.stage !== 'opening') return flash('只有开箱阶段可以叫停', true)
+  if ((t.offerLeft ?? 0) <= 0) return flash('本桌报价次数已用完，不能再叫停', true)
+  stopLoading = true
+  submitting = true
+  render()
+  try {
+    await api('/api/banker/request-offer', { tableNo: S.currentTableNo })
+    if (navigator.vibrate) navigator.vibrate([15, 30, 15])
+    flash('已叫停开箱，请立即填写报价')
+    editing = false
+    // v1.3.2：保留已回填的 AI 建议金额，叫停后可直接提交
+    await load()
+  } catch (err) {
+    flash(err.message || '叫停没成功，请再试一次', true)
+    await load()
+  } finally {
+    stopLoading = false
+    submitting = false
+    if (S) render()
+  }
+}
+
+async function submitOffer() {
+  if (!S || submitting) return
+  const t = S.table
+  // v1.3.2：与界面显示共用 currentYuan，避免「显示 540、提交为空」
+  const v = clampYuan(currentYuan(t))
+  if (v <= 0) return flash('请先填写报价金额', true)
+  submitting = true
+  const wasEditing = editing
+  render()
+  try {
+    const body = { tableNo: S.currentTableNo, offerYuan: v }
+    if (state === 'open' && wasEditing) {
+      body.offerVersion = t.offerVersion
+      body.asRevision = true
+    }
+    await api('/api/banker/offer', body)
+    editing = false
+    draft = null
+    if (navigator.vibrate) navigator.vibrate([20, 40, 20])
+    flash(wasEditing ? '已改价，请等待桌代表确认' : '报价已提交，等待桌代表确认')
+    await load()
+  } catch (err) {
+    flash(err.message || '报价提交失败', true)
+    await load()
+  } finally {
+    submitting = false
+    if (S) render()
+  }
+}
+
+/* ------------------------------ AI 提示 ------------------------------ */
+
+async function useHint() {
+  if (!S || hintLoading) return
+  if ((S.table.aiHintLeft ?? 0) <= 0) return flash('本桌 AI 提示已用完', true)
+  if (state !== 'open') return flash('本次报价已锁定，AI 提示暂不可用', true)
+  hintLoading = true
+  render()
+  try {
+    const res = await api('/api/banker/hint', { tableNo: S.currentTableNo })
+    // v1.3.1：回填使用接口原值，只校验 10 元整数倍与上限，不做二次取整
+    const rawYuan = Math.round(Number(res.hint.offer) / 100)
+    draft = rawYuan % 10 === 0 && rawYuan <= maxYuan() ? rawYuan : clampYuan(rawYuan)
+    flash(`AI 建议 ¥${fmtYuan(res.hint.offer)} · 区间 ¥${fmtYuan(res.hint.low)}–¥${fmtYuan(res.hint.high)}`, false, 5000)
+    await load()
+  } catch (err) {
+    flash(err.message || 'AI 提示没拿到，请再试一次', true)
+    await load()
+  } finally {
+    hintLoading = false
+    if (S) render()
+  }
+}
+
+/* ------------------------------- 启动 ------------------------------- */
+
+createRealtime({
+  role: 'banker',
+  onMessage: () => scheduleLoad(),
+  onStatus: (on) => setConn(on)
+})
+
+setInterval(() => {
+  if (!document.hidden) load()
+}, 4000)
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) load()
+})
+
+startVersionWatch()
+load()

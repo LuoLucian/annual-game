@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>一掷千金 · 大屏端</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23140709'/%3E%3Ctext x='16' y='23' font-size='20' text-anchor='middle' fill='%23f0c97a'%3E千%3C/text%3E%3C/svg%3E" />
+  <style>
+    html, body { margin: 0; height: 100%; background: #050203; overflow: hidden; }
+    #app { position: fixed; inset: 0; overflow: hidden; background: #050203; }
+    .boot {
+      height: 100%; display: grid; place-items: center;
+      color: #f0c97a; font: 15px/1.8 "PingFang SC", "Noto Sans CJK SC", sans-serif;
+      letter-spacing: 4px;
+    }
+  </style>
+  <script>
+    /*
+     * 舞台缩放引导：在 Vue 挂载前就把 --stage-scale 算好并写入 :root，
+     * 避免首屏出现未缩放的 1920×1080 画面；窗口变化、浏览器缩放、
+     * 全屏切换、移动端视觉视口变化都会重算。?debug=1 时暴露详情。
+     */
+    (function () {
+      var BASE_W = 1920
+      var BASE_H = 1080
+
+      function viewportSize() {
+        var el = document.documentElement
+        var w = el.clientWidth || window.innerWidth || BASE_W
+        var h = el.clientHeight || window.innerHeight || BASE_H
+        return { w: w, h: h }
+      }
+
+      /*
+       * 唯一缩放实现：只在这里计算并写 DOM。
+       * - 计算前后一致则不写 DOM、不发事件，避免任何循环触发
+       * - 所有窗口事件只用 rAF 合并一次调用
+       * - 不再监听自定义事件，杜绝 fit ↔ stagefit 互相递归
+       */
+      var lastKey = ''
+
+      function fit() {
+        var v = viewportSize()
+        var s = Math.min(v.w / BASE_W, v.h / BASE_H)
+        if (!isFinite(s) || s <= 0) s = 1
+        s = Math.max(0.05, Math.min(4, s))
+        var key = v.w + 'x' + v.h + '@' + s.toFixed(4)
+        if (key === lastKey) return
+        lastKey = key
+        var root = document.documentElement
+        root.style.setProperty('--stage-scale', String(s))
+        root.style.setProperty('--stage-w', v.w + 'px')
+        root.style.setProperty('--stage-h', v.h + 'px')
+        root.setAttribute('data-stage-scale', s.toFixed(4))
+        window.__stageInfo = {
+          vw: v.w,
+          vh: v.h,
+          iw: window.innerWidth,
+          ih: window.innerHeight,
+          dpr: window.devicePixelRatio || 1,
+          scale: s
+        }
+        // 仅用于刷新 ?debug=1 面板，监听方不得再调用 __stageFit
+        window.dispatchEvent(new CustomEvent('stagefit', { detail: window.__stageInfo }))
+      }
+
+      window.__stageFit = fit
+      fit()
+
+      var raf = window.requestAnimationFrame || function (fn) { return setTimeout(fn, 16) }
+      var pending = false
+      function schedule() {
+        if (pending) return
+        pending = true
+        raf(function () {
+          pending = false
+          fit()
+        })
+      }
+
+      window.addEventListener('resize', schedule, { passive: true })
+      window.addEventListener('orientationchange', schedule, { passive: true })
+      window.addEventListener('load', schedule)
+      document.addEventListener('fullscreenchange', schedule)
+      document.addEventListener('visibilitychange', schedule)
+      if (window.ResizeObserver) {
+        try { new ResizeObserver(schedule).observe(document.documentElement) } catch (e) { /* ignore */ }
+      }
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', schedule, { passive: true })
+        window.visualViewport.addEventListener('scroll', schedule, { passive: true })
+      }
+      setTimeout(schedule, 120)
+      setTimeout(schedule, 600)
+    })()
+  </script>
+  <script type="module" crossorigin src="/assets/index-VKY2r0aa.js"></script>
+  <link rel="stylesheet" crossorigin href="/assets/index-E0fA7DAN.css">
+</head>
+<body>
+  <div id="app"><div class="boot">一掷千金 · 加载中</div></div>
+</body>
+</html>

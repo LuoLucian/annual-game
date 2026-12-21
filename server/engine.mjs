@@ -1,0 +1,1305 @@
+/**
+ * 服务端权威游戏引擎（Node ESM）。
+ * 规则与大屏端 src/core/match.ts 保持一致，金额一律使用「整数分」。
+ * 大屏只接收事件与快照，所有判定（开箱数、投票去重、AI、结算、奖金池）都在这里完成。
+ */
+
+/** AI 首帧计算过程默认停留时长（秒），后台可通过 aiRevealSec 配置 */
+export const AI_REVEAL_SEC_DEFAULT = 5
+
+/** 取 AI 计算过程停留毫秒数（配置优先，默认 5 秒） */
+export function aiRevealMs(config) {
+  const sec = Number(config?.aiRevealSec ?? AI_REVEAL_SEC_DEFAULT)
+  return Math.max(1, Number.isFinite(sec) ? sec : AI_REVEAL_SEC_DEFAULT) * 1000
+}
+
+/** 12 档现金奖池（PRD 4.1），单位：分 */
+export const CASE_AMOUNTS = [
+  { amount: 1000, tier: 'floor' },
+  { amount: 2000, tier: 'floor' },
+  { amount: 5000, tier: 'low' },
+  { amount: 10000, tier: 'low' },
+  { amount: 20000, tier: 'low' },
+  { amount: 30000, tier: 'low' },
+  { amount: 50000, tier: 'mid' },
+  { amount: 80000, tier: 'mid' },
+  { amount: 120000, tier: 'high' },
+  { amount: 180000, tier: 'high' },
+  { amount: 250000, tier: 'high' },
+  { amount: 300000, tier: 'max' }
+]
+
+export const DEFAULT_CONFIG = {
+  tableCount: 6,
+  /** 已废弃（v1.2.5 取消轮次/批次）：仅保留字段兼容旧场次存档 */
+  rounds: 9,
+  openPerRound: [3, 1, 1, 1, 1, 1, 1, 1, 1],
+  caseAmounts: CASE_AMOUNTS,
+  leaderInitialPool: 20000,
+  votersPerTable: 10,
+  aiPerTable: 1,
+  leaderPoolCap: null,
+  /** 累计开满多少个箱子后，可随时提前开本桌初始箱结束（默认 5） */
+  earlyOpenAfter: 5,
+  /** 每桌报价次数上限：默认 3（紧凑 2、极简 1） */
+  offerLimit: 3,
+  /** 每次报价可改价次数上限：默认 1，可配 0–3；0 表示隐藏改价入口 */
+  maxRevisionsPerOffer: 1,
+  /** AI 计算过程停留时长（秒），默认 5；结论出现前的倒计时 */
+  aiRevealSec: 5,
+  /** AI 结论展示完自动回主大屏的停留时长（秒），默认 15 */
+  aiReturnSec: 15,
+  /** 大屏操作模式：默认开启（v1.2.4），后台可随时关闭 */
+  screenControl: true,
+  /** 大屏操作模式无操作自动关闭（分钟） */
+  screenIdleMin: 10,
+  /** 同一报价版本内允许「重新开放投票」的次数，默认 1 */
+  reopenPerVersion: 1
+}
+
+/** 大屏操作模式无操作自动关闭阈值（毫秒） */
+export function screenIdleMs(config) {
+  const min = Number(config?.screenIdleMin ?? DEFAULT_CONFIG.screenIdleMin)
+  return Math.max(1, Number.isFinite(min) ? min : DEFAULT_CONFIG.screenIdleMin) * 60_000
+}
+
+/** 大屏操作模式当前是否生效（开关打开且未超时） */
+export function screenControlActive(state, now = Date.now()) {
+  if (!state?.config?.screenControl) return false
+  return now < Number(state.screenControlExpiresAt ?? 0)
+}
+
+/** 可开局箱子总数 = 12 档 − 1 个初始箱 = 11 */
+export function openableTotal(config) {
+  return Math.max(1, (config?.caseAmounts?.length ?? CASE_AMOUNTS.length) - 1)
+}
+
+export function yuan(v) {
+  return Math.round(Number(v) * 100)
+}
+
+export function normalizeConfig(patch = {}) {
+  const tableCount = Math.min(12, Math.max(1, Math.round(patch.tableCount ?? DEFAULT_CONFIG.tableCount)))
+  const open = Array.isArray(patch.openPerRound) && patch.openPerRound.length ? patch.openPerRound : DEFAULT_CONFIG.openPerRound
+  const rounds = Math.min(12, Math.max(1, Math.round(patch.rounds ?? open.length)))
+  const openPerRound = Array.from({ length: rounds }, (_, i) => {
+    const v = open[i] ?? open[open.length - 1] ?? 1
+    return Math.min(6, Math.max(1, Math.round(v)))
+  })
+  const amounts = Array.isArray(patch.caseAmounts) && patch.caseAmounts.length === 12 ? patch.caseAmounts : CASE_AMOUNTS
+  return {
+    ...DEFAULT_CONFIG,
+    ...patch,
+    tableCount,
+    rounds,
+    openPerRound,
+    caseAmounts: amounts.map((a) => ({
+      amount: Math.max(0, Math.round(a.amount)),
+      tier: a.tier ?? tierOf(a.amount, CASE_AMOUNTS)
+    })),
+    leaderInitialPool: Math.max(0, Math.round(patch.leaderInitialPool ?? DEFAULT_CONFIG.leaderInitialPool)),
+    votersPerTable: Math.max(1, Math.round(patch.votersPerTable ?? DEFAULT_CONFIG.votersPerTable)),
+    aiPerTable: Math.max(1, Math.round(patch.aiPerTable ?? DEFAULT_CONFIG.aiPerTable)),
+    earlyOpenAfter: Math.min(
+      12,
+      Math.max(1, Math.round(patch.earlyOpenAfter ?? DEFAULT_CONFIG.earlyOpenAfter))
+    ),
+    offerLimit: Math.min(3, Math.max(1, Math.round(patch.offerLimit ?? DEFAULT_CONFIG.offerLimit))),
+    maxRevisionsPerOffer: Math.min(
+      3,
+      Math.max(0, Math.round(patch.maxRevisionsPerOffer ?? DEFAULT_CONFIG.maxRevisionsPerOffer))
+    ),
+    aiRevealSec: Math.min(60, Math.max(3, Math.round(patch.aiRevealSec ?? DEFAULT_CONFIG.aiRevealSec))),
+    aiReturnSec: Math.min(120, Math.max(3, Math.round(patch.aiReturnSec ?? DEFAULT_CONFIG.aiReturnSec))),
+    screenIdleMin: Math.min(60, Math.max(1, Math.round(patch.screenIdleMin ?? DEFAULT_CONFIG.screenIdleMin))),
+    reopenPerVersion: Math.min(
+      3,
+      Math.max(0, Math.round(patch.reopenPerVersion ?? DEFAULT_CONFIG.reopenPerVersion))
+    ),
+    // 每次新建场次默认开启大屏操作模式，传 false 才关闭（现场少一次点后台的操作）
+    screenControl: patch.screenControl == null ? true : !!patch.screenControl,
+    leaderPoolCap:
+      patch.leaderPoolCap == null || patch.leaderPoolCap === '' ? null : Math.max(0, Math.round(patch.leaderPoolCap))
+  }
+}
+
+export function tierOf(amount, defs = CASE_AMOUNTS) {
+  const hit = defs.find((d) => d.amount === amount)
+  if (hit) return hit.tier
+  if (amount <= 2000) return 'floor'
+  if (amount <= 30000) return 'low'
+  if (amount <= 80000) return 'mid'
+  if (amount <= 250000) return 'high'
+  return 'max'
+}
+
+export function mulberry32(seed) {
+  let a = seed >>> 0
+  return function () {
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = a
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+export function shuffle(list, rng) {
+  const arr = list.slice()
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1))
+    ;[arr[i], arr[j]] = [arr[j], arr[i]]
+  }
+  return arr
+}
+
+export function newSessionId(now = new Date()) {
+  const y = String(now.getFullYear()).slice(2)
+  const m = String(now.getMonth() + 1).padStart(2, '0')
+  const d = String(now.getDate()).padStart(2, '0')
+  const rand = Math.random().toString(36).slice(2, 8).toUpperCase()
+  return `S${y}${m}${d}-${rand}`
+}
+
+/**
+ * 报价片段（v1.2.5 起不再表示「批次/轮次」）：
+ * 仅用于归档一次报价及其投票，开箱数量与它无关，对外统一显示累计「已开 X / 11 箱」。
+ */
+function makeRound(no, targetCount = 0) {
+  return {
+    no,
+    offer: null,
+    /** 本批报价的全局版本号（每桌从 1 递增），大屏显示「第 N 次报价」 */
+    offerVersion: null,
+    /** 报价去向：null / pending / accepted / rejected / forfeited / dropped */
+    offerStatus: null,
+    /** 本批当前报价已改价次数 */
+    offerRevisions: 0,
+    /** 本批报价历史（含改价） */
+    offerHistory: [],
+    /** 当前报价版本内「重新开放投票」已用次数 */
+    reopenCount: 0,
+    /** 已废弃（v1.2.5 取消批次）：保留字段，逻辑不再使用 */
+    targetCount,
+    openedNos: [],
+    votes: { deal: 0, noDeal: 0 },
+    ballots: {},
+    /** 报价更新时作废的旧票，保留用于审计与导出 */
+    superseded: [],
+    status: 'pending',
+    openedAt: null,
+    archivedAt: null
+  }
+}
+
+export function createTable(config, no, seed) {
+  const rng = mulberry32(seed + no * 7919)
+  const shuffled = shuffle(config.caseAmounts, rng)
+  return {
+    id: `T${no}`,
+    no,
+    name: `员工 ${no} 桌`,
+    stage: 'waiting',
+    cases: shuffled.map((def, i) => ({
+      no: i + 1,
+      amount: def.amount,
+      tier: def.tier,
+      status: 'sealed'
+    })),
+    initialNo: null,
+    initialSelectedAt: 0,
+    roundNo: 1,
+    rounds: [makeRound(1, 0)],
+    /**
+     * 银行家「我要报价」叫停（v1.2.5）：
+     * { active, at, by, resolvedAt, resolvedBy, canceledAt }；叫停不计报价次数。
+     */
+    callStop: null,
+    callStopCount: 0,
+    ai: null,
+    aiUsed: false,
+    aiCount: 0,
+    aiStartedAt: null,
+    aiOfferVersion: null,
+    /** 银行家 AI 提示：每桌 1 次，结果与次数随本桌重置 */
+    aiHint: null,
+    aiHintCount: 0,
+    /** 本桌累计报价次数（含改价），达到 offerLimit 后不再接受新报价 */
+    offerSeq: 0,
+    decision: null,
+    settle: null,
+    voters: config.votersPerTable,
+    /** 已加入本桌的设备（deviceId → 首次/最近加入时间），用于跨场次去重与人数上限 */
+    devices: {}
+  }
+}
+
+export function createSession(patch = {}, seed = Date.now(), meta = {}) {
+  const config = normalizeConfig(patch)
+  const tables = Array.from({ length: config.tableCount }, (_, i) => createTable(config, i + 1, seed))
+  const now = Date.now()
+  return {
+    id: meta.id ?? newSessionId(),
+    name: meta.name ?? '2026 公司年会 · 一掷千金',
+    status: 'active',
+    config,
+    tables,
+    currentTableNo: 1,
+    page: 'standby',
+    aiRevealAt: 0,
+    leaderPool: config.leaderInitialPool,
+    leaderPoolInitial: config.leaderInitialPool,
+    poolAdjust: 0,
+    seed,
+    online: true,
+    aiReturnAt: 0,
+    aiReturnTo: 'offer',
+    /** 大屏操作模式最近一次操作时间与到期时间（默认开启，按空闲阈值自动关闭） */
+    screenControlAt: config.screenControl ? now : 0,
+    screenControlExpiresAt: config.screenControl ? now + screenIdleMs(config) : 0,
+    createdAt: now,
+    updatedAt: now
+  }
+}
+
+export function currentTable(state) {
+  return state.tables.find((t) => t.no === state.currentTableNo) ?? state.tables[0]
+}
+
+export function currentRound(table) {
+  return table.rounds.find((r) => r.no === table.roundNo) ?? table.rounds[table.rounds.length - 1]
+}
+
+function ensureRound(table, no, config) {
+  let r = table.rounds.find((x) => x.no === no)
+  if (!r) {
+    r = makeRound(no, 0)
+    table.rounds.push(r)
+  }
+  return r
+}
+
+/** 当前批次是否有待决报价（投票阶段） */
+export function pendingOffer(table) {
+  const r = currentRound(table)
+  if (r.offer == null || r.offerVersion == null) return null
+  if (r.status !== 'open') return null
+  return r
+}
+
+/** 本桌报价剩余次数 */
+export function offerLeft(table, config) {
+  return Math.max(0, (config?.offerLimit ?? 3) - (table.offerSeq ?? 0))
+}
+
+/** 已开普通箱数（v1.2.5 口径：不计初始箱，初始箱单列展示，X 永远不超过 11） */
+export function openedCount(table) {
+  return table.cases.filter((c) => c.status === 'opened' && c.no !== table.initialNo).length
+}
+
+/** 投票分母：按已扫码去重人数统计 */
+export function voteBase(table) {
+  const joined = Object.keys(table.devices ?? {}).length
+  return joined
+}
+
+export function remainingCases(table) {
+  return table.cases.filter((c) => c.status !== 'opened')
+}
+
+export function remainingAmounts(table) {
+  return remainingCases(table)
+    .map((c) => c.amount)
+    .sort((a, b) => a - b)
+}
+
+export function lastOffer(table) {
+  for (let i = table.rounds.length - 1; i >= 0; i--) {
+    if (table.rounds[i].offer != null) return table.rounds[i].offer
+  }
+  return null
+}
+
+export function totalPrize(state) {
+  return state.tables.reduce((sum, t) => sum + (t.settle?.employeePrize ?? 0), 0)
+}
+
+/** AI 指标（PRD 8.3），全部按剩余箱子真实金额计算 */
+export function computeAiReport(cases, offer) {
+  const remaining = cases
+    .filter((c) => c.status !== 'opened')
+    .map((c) => c.amount)
+    .sort((a, b) => a - b)
+  const n = remaining.length || 1
+  const sum = remaining.reduce((a, b) => a + b, 0)
+  const mean = Math.round(sum / n)
+  const median =
+    remaining.length === 0
+      ? 0
+      : remaining.length % 2 === 1
+        ? remaining[(remaining.length - 1) / 2]
+        : Math.round((remaining[remaining.length / 2 - 1] + remaining[remaining.length / 2]) / 2)
+  const countAbove = remaining.filter((a) => a > offer).length
+  const countEqual = remaining.filter((a) => a === offer).length
+  const countBelow = remaining.filter((a) => a < offer).length
+  const evDiff = mean - offer
+  const ratio = offer > 0 ? evDiff / offer : 0
+
+  let recommendation = 'neutral'
+  if (ratio > 0.12) recommendation = 'no_deal'
+  else if (ratio < -0.12) recommendation = 'deal'
+
+  const abs = Math.abs(ratio)
+  const confidence = abs >= 0.4 ? '高' : abs >= 0.22 ? '中高' : abs >= 0.1 ? '中' : '低'
+
+  return {
+    offer,
+    remaining,
+    min: remaining[0] ?? 0,
+    max: remaining[remaining.length - 1] ?? 0,
+    mean,
+    median,
+    countAbove,
+    countEqual,
+    countBelow,
+    pAbove: countAbove / n,
+    pEqual: countEqual / n,
+    pBelow: countBelow / n,
+    evContinue: mean,
+    evDeal: offer,
+    evDiff,
+    recommendation,
+    confidence,
+    reasons: [],
+    risks: []
+  }
+}
+
+/** 银行家报价参考区间：只下发到银行家端，不上大屏 */
+export function referenceRange(table) {
+  const amounts = remainingAmounts(table)
+  const n = amounts.length || 1
+  const sum = amounts.reduce((a, b) => a + b, 0)
+  const mean = Math.round(sum / n)
+  const round10 = (v) => Math.round(v / 1000) * 1000
+  const low = Math.max(amounts[0] ?? 0, round10(mean * 0.55))
+  const high = Math.min(amounts[amounts.length - 1] ?? mean, round10(mean * 0.9))
+  return {
+    low,
+    high,
+    mean,
+    evDiff: mean - (lastOffer(table) ?? 0),
+    remainingCount: amounts.length,
+    min: amounts[0] ?? 0,
+    max: amounts[amounts.length - 1] ?? 0,
+    hint: `剩余 ${amounts.length} 箱平均 ¥${(mean / 100).toFixed(0)}，参考区间约为平均值的 55%–90%`
+  }
+}
+
+/**
+ * 银行家 AI 提示：根据剩余金额给出建议报价、区间与一句理由。
+ * 建议价与区间均按 10 元整数倍，且不超过当前最大箱金额。
+ */
+export function bankerHint(table) {
+  const r = referenceRange(table)
+  // 上限取「未开箱金额里的最大值」，建议价不会超过桌上还剩的最高档
+  const max = Math.max(...remainingAmounts(table), 1000)
+  const cap = Math.max(1000, Math.floor(max / 1000) * 1000)
+  const round10 = (v) => Math.min(cap, Math.max(1000, Math.round(v / 1000) * 1000))
+  const low = Math.min(round10(r.low), round10(r.high))
+  const high = Math.max(round10(r.low), round10(r.high))
+  let offer = round10((low + high) / 2)
+  if (offer < low) offer = low
+  if (offer > high) offer = high
+  return {
+    offer,
+    low,
+    high,
+    reason: `剩余 ${r.remainingCount} 箱均值约 ¥${Math.round(r.mean / 100)}，建议在 ¥${low / 100}–¥${high / 100} 之间出价，先用 ¥${offer / 100} 试探。`
+  }
+}
+
+/** 结算规则（PRD 4.5 / 4.6） */
+/**
+ * 结算规则（PRD v3.3）：三条互斥，一笔结算只命中一条
+ * 1) 成交：奖金池 += 箱内 − 报价，最低 0
+ * 2) 未成交且结算瞬间存在待决报价且 报价 > 箱内：奖金池 += 报价 − 箱内（报价置 forfeited）
+ * 3) 其他未成交：奖金池不变
+ * bankerDelta 始终记录池的实际变化量（触底/封顶后）。
+ */
+export function settle(decision, offer, caseAmount, poolBefore, poolCap, opts = {}) {
+  const forfeit = !!opts.forfeit && (offer ?? 0) > (caseAmount ?? 0)
+  let poolAfter = poolBefore
+  let poolDeltaRaw = 0
+  let clamp = null
+  let source = 'none'
+  let employeePrize = caseAmount
+  let employeeDiff = 0
+  let forfeitedOffer = false
+  let forfeitedDelta = 0
+
+  if (decision === 'deal') {
+    source = 'deal_diff'
+    employeePrize = offer
+    employeeDiff = offer - caseAmount
+    poolDeltaRaw = caseAmount - offer
+    poolAfter = poolBefore + poolDeltaRaw
+    if (poolAfter < 0) {
+      poolAfter = 0
+      clamp = 'bottom'
+    }
+    if (poolCap != null && poolAfter > poolCap) {
+      poolAfter = poolCap
+      clamp = 'top'
+    }
+  } else if (forfeit) {
+    source = 'forfeited_offer'
+    forfeitedOffer = true
+    forfeitedDelta = offer - caseAmount
+    poolDeltaRaw = forfeitedDelta
+    poolAfter = poolBefore + poolDeltaRaw
+    if (poolAfter < 0) {
+      poolAfter = 0
+      clamp = 'bottom'
+    }
+    if (poolCap != null && poolAfter > poolCap) {
+      poolAfter = poolCap
+      clamp = 'top'
+    }
+  }
+
+  return {
+    employeePrize,
+    employeeDiff,
+    poolDeltaRaw,
+    // 触底/封顶时按实际变化量记录，便于现场对账
+    poolDelta: poolAfter - poolBefore,
+    bankerDelta: poolAfter - poolBefore,
+    poolAfter,
+    clamp,
+    poolDeltaSource: source,
+    forfeitedOffer,
+    forfeitedDelta
+  }
+}
+
+function syncPool(state) {
+  const delta = state.tables.reduce((acc, t) => acc + (t.settle?.poolDelta ?? 0), 0)
+  state.leaderPool = Math.max(0, state.leaderPoolInitial + delta + (state.poolAdjust ?? 0))
+}
+
+export function ballotsOf(round) {
+  return Object.values(round.ballots ?? {})
+}
+
+export function recount(round) {
+  const ballots = round.ballots ?? {}
+  let deal = 0
+  let noDeal = 0
+  Object.values(ballots).forEach((b) => {
+    if (b.choice === 'deal') deal += 1
+    else noDeal += 1
+  })
+  return { deal, noDeal }
+}
+
+/**
+ * 唯一状态变更入口。返回 { ok, error }，失败时不改动状态。
+ * 事件可携带 at（服务端时间戳），保证审计日志与回放可复现。
+ */
+export function applyEvent(state, event) {
+  const at = Number(event.at) || Date.now()
+  const config = state.config
+  const table = state.tables.find((t) => t.no === event.tableNo)
+
+  if (event.type === 'show_page') {
+    state.page = event.page
+    // 手动切页视为结束 AI 展示：取消自动返回计时
+    if (event.page !== 'ai') state.aiReturnAt = 0
+    return { ok: true }
+  }
+
+  if (event.type === 'screen_control_set') {
+    // 大屏操作模式：只能由后台开关；开启后计时，超时由服务端自动关闭
+    const enabled = !!event.enabled
+    config.screenControl = enabled
+    state.screenControlAt = enabled ? at : 0
+    state.screenControlExpiresAt = enabled ? at + screenIdleMs(config) : 0
+    state.updatedAt = at
+    return { ok: true }
+  }
+
+  if (event.type === 'ai_returned') {
+    state.page = event.page ?? state.aiReturnTo ?? 'offer'
+    state.aiReturnAt = 0
+    return { ok: true }
+  }
+
+  if (event.type === 'session_reset') {
+    return { ok: false, error: 'session_reset 由服务端重建场次处理' }
+  }
+
+  if (event.type === 'manual_pool') {
+    const target = Math.max(0, Math.round(Number(event.leaderPool) || 0))
+    const delta = state.tables.reduce((acc, t) => acc + (t.settle?.poolDelta ?? 0), 0)
+    state.poolAdjust = target - state.leaderPoolInitial - delta
+    syncPool(state)
+    return { ok: true }
+  }
+
+  if (!table) return { ok: false, error: `桌号 ${event.tableNo} 不存在` }
+
+  switch (event.type) {
+    case 'device_joined': {
+      // 设备入场登记：同一 deviceId 重复进入不增加人数；不设人数上限，分母按实时去重人数
+      const id = String(event.deviceId ?? '').slice(0, 64)
+      if (!id) return { ok: false, error: '缺少设备标识' }
+      if (!state.deviceHome) state.deviceHome = {}
+      const owner = state.deviceHome[id]
+      if (owner && owner !== table.no) {
+        return {
+          ok: false,
+          error: `本机已在 ${owner} 桌，如需换桌请联系工作人员`,
+          ownerTableNo: owner,
+          conflict: 'other_table'
+        }
+      }
+      state.deviceHome[id] = table.no
+      if (!table.devices) table.devices = {}
+      const roster = table.devices
+      if (roster[id]) {
+        roster[id].lastAt = at
+        return { ok: true }
+      }
+      roster[id] = { firstAt: at, lastAt: at }
+      return { ok: true }
+    }
+    case 'devices_cleared': {
+      // 现场换手机 / 清了缓存的兜底：清空本桌设备登记，人数从 0 重新计
+      table.devices = {}
+      if (state.deviceHome) {
+        Object.keys(state.deviceHome).forEach((id) => {
+          if (state.deviceHome[id] === table.no) delete state.deviceHome[id]
+        })
+      }
+      return { ok: true }
+    }
+    case 'table_changed': {
+      state.currentTableNo = table.no
+      state.page = 'standby'
+      return { ok: true }
+    }
+    case 'table_started': {
+      state.currentTableNo = table.no
+      if (table.stage === 'settled') return { ok: false, error: '本桌已结算，不能重新开始' }
+      if (table.stage !== 'waiting') return { ok: false, error: '本桌已开始，如需重来请使用「重开本桌」' }
+      table.stage = 'selecting'
+      state.page = 'select'
+      return { ok: true }
+    }
+    case 'table_reset': {
+      if (state.deviceHome) {
+        Object.keys(state.deviceHome).forEach((id) => {
+          if (state.deviceHome[id] === table.no) delete state.deviceHome[id]
+        })
+      }
+      const fresh = createTable(config, table.no, state.seed)
+      const idx = state.tables.findIndex((t) => t.no === table.no)
+      state.tables[idx] = fresh
+      state.currentTableNo = table.no
+      state.page = 'standby'
+      syncPool(state)
+      return { ok: true }
+    }
+    case 'initial_case_selected': {
+      if (table.stage === 'settled') return { ok: false, error: '本桌已结算' }
+      if (table.stage !== 'selecting') return { ok: false, error: '已选初始箱，如需更换请先回退或重开本桌' }
+      const target = table.cases.find((c) => c.no === event.caseNo)
+      if (!target) return { ok: false, error: '箱子不存在' }
+      if (target.status === 'opened') return { ok: false, error: '该箱已开启，不能作为初始箱' }
+      table.cases.forEach((c) => {
+        if (c.status === 'initial') c.status = 'sealed'
+      })
+      target.status = 'initial'
+      table.initialNo = target.no
+      table.initialSelectedAt = at
+      table.stage = 'opening'
+      table.roundNo = 1
+      table.rounds = [makeRound(1, 0)]
+      table.callStop = null
+      table.callStopCount = 0
+      table.decision = null
+      table.settle = null
+      table.ai = null
+      table.aiUsed = false
+      table.aiCount = 0
+      table.aiStartedAt = null
+      table.aiOfferVersion = null
+      table.aiHint = null
+      table.aiHintCount = 0
+      table.offerSeq = 0
+      state.aiReturnAt = 0
+      state.currentTableNo = table.no
+      state.page = 'opening'
+      return { ok: true }
+    }
+    case 'case_opened': {
+      // v1.2.5：取消批次，开箱只要求「当前处于开箱阶段」；叫停 / 报价待决 / 决策 / 结算时暂停
+      if (table.stage === 'called') {
+        return { ok: false, error: '银行家已叫停，等待报价，暂不能开箱' }
+      }
+      if (table.stage !== 'opening') {
+        return { ok: false, error: '当前阶段不能开箱，请等报价与决策完成' }
+      }
+      const target = table.cases.find((c) => c.no === event.caseNo)
+      if (!target) return { ok: false, error: '箱子不存在' }
+      if (target.status !== 'sealed') return { ok: false, error: '该箱已开启或为初始箱' }
+      const r = currentRound(table)
+      target.status = 'opened'
+      target.openedAt = at
+      if (Number.isFinite(event.amount)) target.amount = event.amount
+      if (!r.openedNos.includes(target.no)) r.openedNos.push(target.no)
+      table.stage = 'opening'
+      state.currentTableNo = table.no
+      state.page = 'opening'
+
+      // 累计 11 箱全部开出：自动终局，停止报价，公开初始箱金额并按未成交结算
+      const total = openableTotal(config)
+      if (openedCount(table) >= total) {
+        const initial = table.cases.find((c) => c.status === 'initial')
+        const abandoned = r.offer != null ? r.offer : 0
+        // 自动终局按未成交结算，奖励池不变；若仍有待决报价，由系统强制 dropped（区别于 forfeited）
+        const pending = r.offer != null && r.status === 'open'
+        if (initial) {
+          initial.status = 'opened'
+          initial.openedAt = at
+          const calc = settle('no_deal', 0, initial.amount, state.leaderPool, config.leaderPoolCap)
+          table.decision = 'no_deal'
+          table.settle = {
+            decision: 'no_deal',
+            bankerOffer: abandoned,
+            initialNo: initial.no,
+            caseAmount: initial.amount,
+            poolBefore: state.leaderPool,
+            ...calc,
+            earlyOpen: false,
+            autoFinal: true,
+            abandonedOffer: abandoned > 0,
+            settledAt: at
+          }
+          table.stage = 'settled'
+          if (pending) r.offerStatus = 'dropped'
+          table.rounds.forEach((x) => {
+            if (x.status === 'open') x.status = 'locked'
+          })
+          syncPool(state)
+          state.page = 'settle'
+        }
+      }
+      return { ok: true }
+    }
+    case 'banker_hint_used': {
+      if (table.stage === 'settled') return { ok: false, error: '本桌已结算' }
+      if ((table.aiHintCount ?? 0) >= 1) return { ok: false, error: '本桌 AI 提示已用完' }
+      table.aiHintCount = 1
+      table.aiHint = {
+        ...event.hint,
+        offerVersion: currentRound(table).offerVersion ?? null,
+        createdAt: at
+      }
+      state.updatedAt = at
+      return { ok: true }
+    }
+    case 'banker_offer_submitted': {
+      if (table.stage === 'settled' || table.stage === 'decided') {
+        return { ok: false, error: '本桌已确认决策，不能再报价' }
+      }
+      if (!table.initialNo) return { ok: false, error: '尚未选择初始箱' }
+      // 报价与开箱解耦：选完初始箱后随时可报价；叫停（called）后直接进入报价
+      if (table.stage !== 'opening' && table.stage !== 'offered' && table.stage !== 'called') {
+        return { ok: false, error: '当前阶段不能报价' }
+      }
+      const offer = Math.max(10, Math.round(Number(event.offer) || 0))
+      const r = currentRound(table)
+      const pending = r.offer != null && r.offerVersion != null && r.status === 'open'
+      const asRevision = !!event.asRevision
+
+      if (pending) {
+        if (!asRevision) {
+          return { ok: false, error: '本报价待决中，如需调价请使用「改价」' }
+        }
+        if ((config.maxRevisionsPerOffer ?? 1) <= 0) {
+          return { ok: false, error: '本场已关闭改价' }
+        }
+        if ((r.offerRevisions ?? 0) >= (config.maxRevisionsPerOffer ?? 1)) {
+          return { ok: false, error: `本报价已改价 ${r.offerRevisions} 次，达到上限` }
+        }
+        // 版本校验：银行家手机基于旧版本改价时返回最新版本
+        if (event.offerVersion != null && Number(event.offerVersion) !== r.offerVersion) {
+          return { ok: false, error: '报价已更新，请刷新后重试', staleVersion: r.offerVersion }
+        }
+      } else {
+        if (asRevision) return { ok: false, error: '当前没有可改价的待决报价' }
+        if ((table.offerSeq ?? 0) >= (config.offerLimit ?? 3)) {
+          return { ok: false, error: `本桌 ${config.offerLimit ?? 3} 次报价已用完，不再接受新报价` }
+        }
+      }
+
+      // 报价更新：旧票置 superseded 并清空，投票重新开启
+      const oldBallots = r.ballots ?? {}
+      Object.entries(oldBallots).forEach(([voterId, b]) => {
+        r.superseded.push({ voterId, choice: b.choice, at: b.at, version: r.offerVersion ?? 0 })
+      })
+      r.ballots = {}
+      r.votes = { deal: 0, noDeal: 0 }
+
+      table.offerSeq = (table.offerSeq ?? 0) + 1
+      const version = table.offerSeq
+      r.offer = offer
+      r.offerVersion = version
+      r.offerRevisions = pending ? (r.offerRevisions ?? 0) + 1 : 0
+      // 新报价版本：重新开放投票的次数按版本重新计数
+      r.reopenCount = 0
+      r.offerStatus = 'pending'
+      r.status = 'open'
+      r.openedAt = at
+      r.offerHistory.push({ version, offer, at, revision: r.offerRevisions })
+      // 叫停已兑现为报价：关闭 active 标记，不额外计一次报价
+      if (table.callStop?.active) {
+        table.callStop.active = false
+        table.callStop.resolvedAt = at
+        table.callStop.resolvedBy = 'offer'
+      }
+      table.stage = 'offered'
+      state.currentTableNo = table.no
+      state.page = 'offer'
+      return { ok: true }
+    }
+    case 'vote_submitted':
+    case 'vote_updated': {
+      const r = currentRound(table)
+      if (r.status !== 'open') return { ok: false, error: '本轮投票未开放或已锁定' }
+      const choice = event.choice === 'deal' ? 'deal' : 'no_deal'
+      const voterId = event.voterId || `anon-${Math.random().toString(36).slice(2)}`
+      // 报价版本校验：改价后旧版本提交一律拒绝，并返回最新版本
+      if (event.offerVersion != null && Number(event.offerVersion) !== r.offerVersion) {
+        return { ok: false, error: '报价已更新，请重新投票', staleVersion: r.offerVersion }
+      }
+      if (event.voterId) {
+        const prev = r.ballots[voterId]
+        const epoch = r.revoteEpoch ?? 0
+        // 投票二次确认后锁定：本报价版本内不可改，需银行家改价或重新开放投票
+        if (prev && (prev.version ?? r.offerVersion) === r.offerVersion && (prev.epoch ?? 0) === epoch) {
+          return { ok: false, error: '本报价已确认，银行家改价或重新开放投票后才能再投' }
+        }
+        r.ballots[voterId] = { choice, at, version: r.offerVersion, epoch, confirmed: true }
+      } else {
+        // 兼容演示事件（无身份）：直接累加计数，不设人数上限
+        if (choice === 'deal') r.votes.deal += 1
+        else r.votes.noDeal += 1
+        return { ok: true }
+      }
+      r.votes = recount(r)
+      return { ok: true }
+    }
+    case 'vote_clear': {
+      const r = currentRound(table)
+      r.ballots = {}
+      r.votes = { deal: 0, noDeal: 0 }
+      return { ok: true }
+    }
+    case 'vote_lock': {
+      const r = currentRound(table)
+      if (r.status !== 'open') return { ok: false, error: '本轮投票未开放或已锁定' }
+      r.status = 'locked'
+      return { ok: true }
+    }
+    case 'vote_reopen': {
+      // 按当前报价重新开放投票（不产生新报价版本、不消耗报价次数）
+      // PRD v3.4：每个报价版本默认只能重开 1 次；重开后旧票作废、比例清零
+      if (table.stage === 'settled') return { ok: false, error: '本桌已结算' }
+      if (table.stage === 'decided') return { ok: false, error: '桌代表已确认决策，请先回退或改价' }
+      const r = currentRound(table)
+      if (r.offer == null) return { ok: false, error: '本批尚未报价' }
+      if (r.status === 'open') return { ok: false, error: '本批投票已处于开放状态' }
+      const limit = Math.max(0, Number(config.reopenPerVersion ?? 1))
+      if ((r.reopenCount ?? 0) >= limit) {
+        return { ok: false, error: `第 ${r.offerVersion} 次报价的重开投票已用完（每版本 ${limit} 次），如需重投请银行家改价` }
+      }
+      // 旧票作废留档，比例清零后重新投票
+      Object.entries(r.ballots ?? {}).forEach(([voterId, b]) => {
+        r.superseded.push({ voterId, choice: b.choice, at: b.at, version: r.offerVersion ?? 0 })
+      })
+      r.ballots = {}
+      r.votes = { deal: 0, noDeal: 0 }
+      r.reopenCount = (r.reopenCount ?? 0) + 1
+      r.revoteEpoch = (r.revoteEpoch ?? 0) + 1
+      r.status = 'open'
+      table.stage = 'offered'
+      state.page = 'offer'
+      return { ok: true }
+    }
+    case 'call_stop': {
+      // 银行家「我要报价」（v1.2.5）：开箱阶段任意时刻叫停，暂停本桌开箱并进入报价
+      if (!table) return { ok: false, error: '桌号不存在' }
+      if (table.stage === 'settled') return { ok: false, error: '本桌已结算，不能叫停' }
+      if (table.stage === 'called') return { ok: false, error: '已叫停，请直接提交报价' }
+      if (table.stage === 'offered') return { ok: false, error: '已报价待决，不能叫停' }
+      if (table.stage === 'decided') return { ok: false, error: '桌代表已确认决策，不能叫停' }
+      if (table.stage !== 'opening') return { ok: false, error: '当前不在开箱阶段，不能叫停' }
+      if (!table.initialNo) return { ok: false, error: '尚未选择初始箱，不能叫停' }
+      // v1.2.6：报价次数已用完时不允许叫停，避免叫停后无法提交报价
+      if ((table.offerSeq ?? 0) >= (config.offerLimit ?? 3)) {
+        return { ok: false, error: `本桌 ${config.offerLimit ?? 3} 次报价已用完，不能再叫停` }
+      }
+      if (state.page === 'ai') return { ok: false, error: 'AI 分析展示中，不能叫停' }
+      table.callStop = {
+        active: true,
+        at,
+        by: event.by ?? 'banker',
+        resolvedAt: null,
+        resolvedBy: null,
+        canceledAt: null
+      }
+      table.callStopCount = (table.callStopCount ?? 0) + 1
+      table.stage = 'called'
+      state.currentTableNo = table.no
+      state.page = 'opening'
+      return { ok: true }
+    }
+    case 'call_stop_cancel': {
+      // 后台撤销叫停：恢复开箱，叫停记录保留在审计里
+      if (!table) return { ok: false, error: '桌号不存在' }
+      if (table.stage !== 'called') return { ok: false, error: '当前没有待撤销的叫停' }
+      if (table.callStop) {
+        table.callStop.active = false
+        table.callStop.canceledAt = at
+      }
+      table.stage = 'opening'
+      state.currentTableNo = table.no
+      state.page = 'opening'
+      return { ok: true }
+    }
+    case 'round_continue': {
+      // v1.2.5：取消批次推进限制，决策「继续开箱」后直接接着开下一箱
+      if (table.stage === 'settled') return { ok: false, error: '本桌已结算' }
+      if (table.stage === 'called') return { ok: false, error: '银行家已叫停，请先报价或由后台撤销叫停' }
+      const r = currentRound(table)
+      if (r.status === 'open') return { ok: false, error: '本次报价待决，请先完成投票与桌代表决策' }
+      if (table.stage === 'decided' && table.decision === 'deal') {
+        return { ok: false, error: '桌代表已确认成交，请先完成结算' }
+      }
+      r.status = 'archived'
+      r.archivedAt = at
+      table.decision = null
+      table.roundNo += 1
+      ensureRound(table, table.roundNo, config)
+      table.stage = 'opening'
+      state.page = 'opening'
+      return { ok: true }
+    }
+    case 'ai_analysis_started': {
+      if (table.aiCount >= config.aiPerTable) return { ok: false, error: '本桌 AI 次数已用完' }
+      const r = currentRound(table)
+      if (r.offer == null || r.offerVersion == null || r.status !== 'open') {
+        return { ok: false, error: '当前没有待决报价，暂不能使用 AI 分析' }
+      }
+      table.aiCount += 1
+      table.aiStartedAt = at
+      // 绑定当次报价版本：之后改价既不返还次数，也不重算本次结论
+      table.aiOfferVersion = r.offerVersion
+      state.aiRevealAt = at + aiRevealMs(config)
+      state.aiReturnAt = 0
+      if (state.page !== 'ai') state.aiReturnTo = state.page
+      state.currentTableNo = table.no
+      state.page = 'ai'
+      return { ok: true }
+    }
+    case 'ai_analysis_completed': {
+      const r = currentRound(table)
+      const offer = r.offer ?? lastOffer(table) ?? 0
+      const report = event.report ?? computeAiReport(table.cases, offer)
+      table.ai = { ...report, offerVersion: table.aiOfferVersion ?? r.offerVersion ?? null }
+      table.aiUsed = true
+      const base = table.aiStartedAt ?? at
+      state.aiRevealAt = Math.max(state.aiRevealAt || 0, base + aiRevealMs(config))
+      // 结论展示完成后自动回主大屏（默认停留 15 秒，可配）
+      state.aiReturnAt = Math.max(state.aiRevealAt, at) + Math.max(3, config.aiReturnSec ?? 15) * 1000
+      state.aiReturnTo = state.aiReturnTo && state.aiReturnTo !== 'ai' ? state.aiReturnTo : 'offer'
+      state.page = 'ai'
+      return { ok: true }
+    }
+    case 'representative_decision': {
+      if (table.stage === 'settled') return { ok: false, error: '本桌已结算' }
+      const r = currentRound(table)
+      if (r.offer == null || r.offerVersion == null) return { ok: false, error: '请先由银行家提交报价' }
+      if (table.stage !== 'offered') return { ok: false, error: '当前阶段不能确认决策' }
+      r.status = 'locked'
+      table.decision = event.decision === 'no_deal' ? 'no_deal' : 'deal'
+      r.offerStatus = table.decision === 'deal' ? 'accepted' : 'rejected'
+      if (table.callStop?.active) {
+        table.callStop.active = false
+        table.callStop.resolvedAt = at
+        table.callStop.resolvedBy = 'decision'
+      }
+      table.stage = 'decided'
+      state.currentTableNo = table.no
+      state.page = 'decision'
+      return { ok: true }
+    }
+    case 'initial_case_opened': {
+      // 累计开满 N 箱（默认 5）后，可随时提前开启本桌初始箱结束：
+      // 按箱内金额结算、不计算员工差值；若结算瞬间存在待决报价，该报价置 forfeited，
+      // 报价高于箱内时按差额补充银行家奖金池（PRD v3.3 第二条）。
+      if (table.stage === 'settled') return { ok: false, error: '本桌已结算' }
+      if (table.stage !== 'opening' && table.stage !== 'offered' && table.stage !== 'called') {
+        return { ok: false, error: '只能在开箱、叫停或报价待决阶段提前开箱' }
+      }
+      if (!table.initialNo) return { ok: false, error: '尚未选择初始箱' }
+      const need = Math.max(1, Number(config.earlyOpenAfter ?? 5))
+      const openedCount = table.cases.filter((c) => c.status === 'opened' && c.no !== table.initialNo).length
+      if (openedCount < need) {
+        return { ok: false, error: `本桌已开 ${openedCount} 箱，累计开满 ${need} 箱后才能提前开箱` }
+      }
+      const initial = table.cases.find((c) => c.no === table.initialNo)
+      if (!initial || initial.status !== 'initial') return { ok: false, error: '初始箱已揭晓，不能重复开箱' }
+      const r = currentRound(table)
+      // 结算瞬间存在待决报价：该报价置 forfeited，报价高于箱内时按差额补充奖金池
+      // 注：报价后继续开箱会把 stage 变回 opening，但报价仍待决，这里不能只看 stage
+      const pending = r.status === 'open' && r.offer != null && r.offerVersion != null
+      const abandoned = pending ? r.offer : 0
+      initial.status = 'opened'
+      initial.openedAt = at
+      const calc = settle('no_deal', abandoned, initial.amount, state.leaderPool, config.leaderPoolCap, {
+        forfeit: pending
+      })
+      table.decision = 'no_deal'
+      table.settle = {
+        decision: 'no_deal',
+        bankerOffer: abandoned,
+        initialNo: initial.no,
+        caseAmount: initial.amount,
+        poolBefore: state.leaderPool,
+        ...calc,
+        earlyOpen: true,
+        abandonedOffer: abandoned > 0,
+        settledAt: at
+      }
+      table.stage = 'settled'
+      // 仅「B > C 且提前开箱」置 forfeited；B ≤ C 的放弃报价按 dropped 记录
+      if (pending) r.offerStatus = abandoned > initial.amount ? 'forfeited' : 'dropped'
+      if (table.callStop?.active) {
+        table.callStop.active = false
+        table.callStop.resolvedAt = at
+        table.callStop.resolvedBy = 'early_open'
+      }
+      table.rounds.forEach((x) => {
+        if (x.status === 'open') x.status = 'locked'
+      })
+      syncPool(state)
+      state.currentTableNo = table.no
+      state.page = 'settle'
+      return { ok: true }
+    }
+    case 'settlement_completed': {
+      if (table.stage === 'settled') return { ok: false, error: '本桌已结算' }
+      if (!table.initialNo) return { ok: false, error: '尚未选择初始箱，不能结算' }
+      if (!table.decision) return { ok: false, error: '请先确认桌代表的选择（成交 / 继续开箱）' }
+      const decision = table.decision ?? event.decision ?? 'no_deal'
+      const offer = lastOffer(table) ?? 0
+      const initial = table.cases.find((c) => c.no === table.initialNo)
+      const caseAmount = initial?.amount ?? 0
+      const calc = settle(decision, offer, caseAmount, state.leaderPool, config.leaderPoolCap)
+      // 服务端已算好结算明细时直接采用（回放与快照保持完全一致）
+      table.settle = {
+        decision,
+        bankerOffer: offer,
+        initialNo: table.initialNo ?? 0,
+        caseAmount,
+        poolBefore: state.leaderPool,
+        ...calc,
+        ...(event.settle ?? {}),
+        settledAt: at
+      }
+      if (initial) initial.status = 'opened'
+      table.stage = 'settled'
+      const cr = currentRound(table)
+      cr.offerStatus = decision === 'deal' ? 'accepted' : 'rejected'
+      if (table.callStop?.active) {
+        table.callStop.active = false
+        table.callStop.resolvedAt = at
+        table.callStop.resolvedBy = 'settle'
+      }
+      table.rounds.forEach((r) => {
+        if (r.status === 'open') r.status = 'locked'
+      })
+      syncPool(state)
+      state.currentTableNo = table.no
+      state.page = 'settle'
+      return { ok: true }
+    }
+    case 'next_table': {
+      const next = state.tables.find((t) => t.no > table.no && t.stage !== 'settled')
+      if (!next) {
+        state.page = 'board'
+        return { ok: true }
+      }
+      state.currentTableNo = next.no
+      next.stage = 'selecting'
+      state.page = 'select'
+      return { ok: true }
+    }
+    default:
+      return { ok: false, error: `未知事件 ${event.type}` }
+  }
+}
+
+/** 对外快照：隐藏初始箱与未开箱的真实金额，投票明细不下发大屏 */
+export function publicSession(state) {
+  // 设备归属与「每桌人数」配置属于内部数据，不下发大屏
+  const { deviceHome, screenControlAt, screenControlExpiresAt, ...rest } = state
+  const { votersPerTable, ...config } = state.config
+  // 空闲到期但自动关闭定时器还没落地的瞬间，也要按「已关闭」下发，避免角标还在但点不动
+  const screenOn = screenControlActive(state)
+  return {
+    ...rest,
+    config,
+    /** 大屏操作模式：只下发开关与空闲阈值，绝对时间戳留在服务端 */
+    screenControl: {
+      enabled: screenOn,
+      idleMin: state.config.screenIdleMin ?? 10
+    },
+    tables: state.tables.map((t) => {
+      const { devices, voters, ...pub } = t
+      return {
+        ...pub,
+        voteBase: voteBase(t),
+        /** v1.2.5：各端统一按累计开箱数展示「已开 X / 11 箱」 */
+        openedCount: openedCount(t),
+        openTotal: openableTotal(state.config),
+        callStopped: !!t.callStop?.active,
+        callStopAt: t.callStop?.at ?? 0,
+        rounds: t.rounds.map((r) => ({
+          no: r.no,
+          offer: r.offer,
+          offerVersion: r.offerVersion,
+          offerRevisions: r.offerRevisions,
+          offerStatus: r.offerStatus ?? null,
+          offerHistory: (r.offerHistory ?? []).map((h) => ({ ...h })),
+          targetCount: r.targetCount,
+          openedNos: r.openedNos.slice(),
+          votes: { ...r.votes },
+          status: r.status,
+          openedAt: r.openedAt,
+          archivedAt: r.archivedAt
+        })),
+        cases: t.cases.map((c) => ({
+          no: c.no,
+          tier: c.tier,
+          status: c.status,
+          amount: c.status === 'opened' || t.stage === 'settled' ? c.amount : 0
+        }))
+      }
+    })
+  }
+}
+
+/**
+ * 后台视图：白名单构造，未开箱金额一律不下发（后台只看到箱号与状态）。
+ * 配置里只给金额档位集合（caseAmounts），洗牌分配后的箱号映射不出现。
+ * AI 仅保留概率与倾向，不含任何金额字段。
+ */
+export function adminSession(state) {
+  const c = state.config
+  return {
+    id: state.id,
+    name: state.name,
+    status: state.status,
+    page: state.page,
+    currentTableNo: state.currentTableNo,
+    leaderPool: state.leaderPool,
+    leaderPoolInitial: state.leaderPoolInitial,
+    poolAdjust: state.poolAdjust ?? 0,
+    seed: state.seed,
+    createdAt: state.createdAt,
+    updatedAt: state.updatedAt,
+    config: {
+      tableCount: c.tableCount,
+      rounds: c.rounds,
+      openPerRound: c.openPerRound.slice(),
+      caseAmounts: c.caseAmounts.map((a) => ({ amount: a.amount, tier: a.tier })),
+      leaderInitialPool: c.leaderInitialPool,
+      aiPerTable: c.aiPerTable,
+      leaderPoolCap: c.leaderPoolCap,
+      earlyOpenAfter: c.earlyOpenAfter ?? 5,
+      offerLimit: c.offerLimit ?? 3,
+      maxRevisionsPerOffer: c.maxRevisionsPerOffer ?? 1,
+      aiRevealSec: c.aiRevealSec ?? 5,
+      aiReturnSec: c.aiReturnSec ?? 15,
+      screenIdleMin: c.screenIdleMin ?? 10,
+      reopenPerVersion: c.reopenPerVersion ?? 1
+    },
+    /** 大屏操作模式（v1.2.4）：默认开启，后台可关，空闲阈值到期自动关闭 */
+    screenControl: {
+      enabled: screenControlActive(state),
+      idleMin: c.screenIdleMin ?? 10,
+      lastAt: state.screenControlAt ?? 0,
+      expiresAt: state.screenControlExpiresAt ?? 0,
+      leftMs: Math.max(0, (state.screenControlExpiresAt ?? 0) - Date.now())
+    },
+    tables: state.tables.map((t) => ({
+      no: t.no,
+      name: t.name,
+      stage: t.stage,
+      initialNo: t.initialNo,
+      roundNo: t.roundNo,
+      openedCount: openedCount(t),
+      openTotal: openableTotal(c),
+      callStopped: !!t.callStop?.active,
+      callStop: t.callStop ? { ...t.callStop } : null,
+      callStopCount: t.callStopCount ?? 0,
+      joined: Object.keys(t.devices ?? {}).length,
+      voteBase: voteBase(t),
+      offerSeq: t.offerSeq ?? 0,
+      offerLimit: c.offerLimit ?? 3,
+      offerLeft: offerLeft(t, c),
+      maxRevisionsPerOffer: c.maxRevisionsPerOffer ?? 1,
+      aiOfferVersion: t.aiOfferVersion ?? null,
+      ai: t.ai
+        ? {
+            offer: t.ai.offer,
+            offerVersion: t.ai.offerVersion ?? null,
+            pAbove: t.ai.pAbove,
+            pEqual: t.ai.pEqual,
+            pBelow: t.ai.pBelow,
+            recommendation: t.ai.recommendation,
+            confidence: t.ai.confidence
+          }
+        : null,
+      aiUsed: t.aiUsed,
+      aiCount: t.aiCount,
+      aiStartedAt: t.aiStartedAt,
+      aiHint: t.aiHint ? { ...t.aiHint } : null,
+      aiHintCount: t.aiHintCount ?? 0,
+      aiHintLeft: Math.max(0, 1 - (t.aiHintCount ?? 0)),
+      decision: t.decision,
+      settle: t.settle ? { ...t.settle } : null,
+      cases: t.cases.map((x) => ({
+        no: x.no,
+        status: x.status,
+        // 未开箱（含初始箱）一律为 null，后台不渲染任何箱内金额
+        amount: x.status === 'opened' ? x.amount : null
+      })),
+      rounds: t.rounds.map((r) => ({
+        no: r.no,
+        offer: r.offer,
+        offerVersion: r.offerVersion,
+        offerRevisions: r.offerRevisions,
+        offerStatus: r.offerStatus ?? null,
+        targetCount: r.targetCount,
+        openedNos: r.openedNos.slice(),
+        votes: { ...r.votes },
+        status: r.status,
+        openedAt: r.openedAt,
+        archivedAt: r.archivedAt,
+        ballots: r.ballots ? { ...r.ballots } : {},
+        supersededCount: (r.superseded ?? []).length,
+        reopenCount: r.reopenCount ?? 0,
+        reopenLeft: Math.max(0, (c.reopenPerVersion ?? 1) - (r.reopenCount ?? 0)),
+        revoteEpoch: r.revoteEpoch ?? 0
+      }))
+    }))
+  }
+}
+
+/** 员工端视图：只给本桌需要的信息，不含 AI、不含箱内未开金额 */
+/** 12 档金额的剩余状态：只给金额集合与是否已开出，不含箱号对应关系 */
+export function tierStates(config, table) {
+  const pool = table.cases.filter((c) => c.status === 'opened').map((c) => c.amount)
+  return config.caseAmounts.map(({ amount }) => {
+    const hit = pool.indexOf(amount)
+    if (hit >= 0) {
+      pool.splice(hit, 1)
+      return { amount, out: true }
+    }
+    return { amount, out: false }
+  })
+}
+
+export function tableView(state, tableNo) {
+  const t = state.tables.find((x) => x.no === tableNo)
+  if (!t) return null
+  const r = currentRound(t)
+  const current = state.tables.find((x) => x.no === state.currentTableNo)
+  return {
+    sessionId: state.id,
+    sessionName: state.name,
+    config: {
+      tableCount: state.config.tableCount,
+      rounds: state.config.rounds,
+      openPerRound: state.config.openPerRound,
+      earlyOpenAfter: state.config.earlyOpenAfter ?? 5,
+      offerLimit: state.config.offerLimit ?? 3,
+      maxRevisionsPerOffer: state.config.maxRevisionsPerOffer ?? 1,
+      aiRevealSec: state.config.aiRevealSec ?? 5,
+      aiReturnSec: state.config.aiReturnSec ?? 15,
+      aiPerTable: state.config.aiPerTable ?? 1,
+      reopenPerVersion: state.config.reopenPerVersion ?? 1
+    },
+    /** 大屏操作模式当前状态（员工端/银行家端不需展示，仅用于判断锁定原因） */
+    screenControl: {
+      enabled: screenControlActive(state),
+      idleMin: state.config.screenIdleMin ?? 10
+    },
+    leaderPool: state.leaderPool,
+    leaderPoolInitial: state.leaderPoolInitial,
+    currentTableNo: state.currentTableNo,
+    page: state.page,
+    table: {
+      no: t.no,
+      name: t.name,
+      stage: t.stage,
+      roundNo: t.roundNo,
+      joined: Object.keys(t.devices ?? {}).length,
+      voteBase: voteBase(t),
+      offerSeq: t.offerSeq ?? 0,
+      offerLimit: state.config.offerLimit ?? 3,
+      offerLeft: offerLeft(t, state.config),
+      maxRevisionsPerOffer: state.config.maxRevisionsPerOffer ?? 1,
+      tiers: tierStates(state.config, t),
+      tierLeft: tierStates(state.config, t).filter((x) => !x.out).length,
+      aiCount: t.aiCount ?? 0,
+      aiPerTable: state.config.aiPerTable ?? 1,
+      initialNo: t.initialNo,
+      openedCount: openedCount(t),
+      openTotal: openableTotal(state.config),
+      /** v1.2.5 银行家叫停：员工端据此显示「银行家叫停，准备报价」并禁用开箱入口 */
+      callStopped: !!t.callStop?.active,
+      callStopAt: t.callStop?.at ?? 0,
+      remainingCount: t.cases.filter((c) => c.status !== 'opened').length,
+      targetCount: r.targetCount,
+      openedThisRound: r.openedNos.slice(),
+      offer: r.offer,
+      offerVersion: r.offerVersion,
+      offerRevisions: r.offerRevisions ?? 0,
+      /** 当前报价版本的「重新开放投票」剩余次数 */
+      reopenLeft: Math.max(0, (state.config.reopenPerVersion ?? 1) - (r.reopenCount ?? 0)),
+      /** 重开轮次：重开后旧票作废，员工端据此解锁重投 */
+      revoteEpoch: r.revoteEpoch ?? 0,
+      roundStatus: r.status,
+      votes: { ...r.votes },
+      voted: Object.keys(r.ballots ?? {}).length,
+      decision: t.decision,
+      settle: t.settle,
+      rounds: t.rounds.map((x) => ({
+        no: x.no,
+        offer: x.offer,
+        offerVersion: x.offerVersion,
+        votes: { ...x.votes },
+        status: x.status,
+        reopenCount: x.reopenCount ?? 0
+      }))
+    },
+    currentTableNoByStage: current ? current.stage : null
+  }
+}

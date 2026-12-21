@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#4a1511" />
+  <title>英泰工业集团 · 一掷千金｜银行家端</title>
+  <link rel="stylesheet" href="/common/a.css?v=1.3.2" />
+  <link rel="stylesheet" href="/banker/banker-a.css?v=1.3.2" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%234a1511'/%3E%3Ctext x='16' y='23' font-size='20' text-anchor='middle' fill='%23f0d6a6'%3E千%3C/text%3E%3C/svg%3E" />
+</head>
+<body class="bank" data-state="waiting">
+  <div class="bg">
+    <div class="lattice top"></div>
+    <div class="lattice bot"></div>
+    <div class="glow"></div>
+    <div class="vignette"></div>
+  </div>
+  <div class="frame" aria-hidden="true">
+    <svg class="corner tl" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1"><path d="M1 21V8a7 7 0 017-7h13"/><path d="M5 21V10a5 5 0 015-5h11" opacity=".55"/></svg>
+    <svg class="corner tr" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1"><path d="M1 21V8a7 7 0 017-7h13"/><path d="M5 21V10a5 5 0 015-5h11" opacity=".55"/></svg>
+    <svg class="corner bl" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1"><path d="M1 21V8a7 7 0 017-7h13"/><path d="M5 21V10a5 5 0 015-5h11" opacity=".55"/></svg>
+    <svg class="corner br" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1"><path d="M1 21V8a7 7 0 017-7h13"/><path d="M5 21V10a5 5 0 015-5h11" opacity=".55"/></svg>
+  </div>
+
+  <main class="app" id="app" data-state="waiting">
+    <header class="hd">
+      <div class="hd-l">
+        <span class="role">银行家端</span>
+        <i class="rule"></i>
+        <span class="tname" id="tableLine">员工 01 桌</span>
+      </div>
+      <div class="hd-r">
+        <!--BUILD_TAG-->
+        <span class="conn-dot" id="conn" title="实时连接"></span>
+        <button class="icon-btn" id="btnRules" type="button" aria-label="规则与历史">?</button>
+      </div>
+    </header>
+
+    <section class="bcard">
+      <div class="bcard-top">
+        <span class="eyebrow">本轮状态</span>
+        <span class="badge" id="badge">连接中</span>
+      </div>
+      <p class="turn" id="turn">正在连接现场服务</p>
+    </section>
+
+    <div class="spacer"></div>
+
+    <section class="amts">
+      <div class="sec-head">
+        <span class="eyebrow">剩余金额</span>
+        <span class="count" id="tierCount">— / 12 档</span>
+      </div>
+      <div class="grid" id="tierGrid"></div>
+    </section>
+
+    <section class="quote">
+      <div class="sec-head">
+        <span class="eyebrow">本次报价</span>
+        <span class="count">单位：元</span>
+      </div>
+      <div class="qbox">
+        <span class="cur">¥</span><b id="qval">0</b><i class="caret" id="caret"></i>
+        <span class="q-tag" id="qtag">草稿</span>
+      </div>
+
+      <!-- A 稿：AI 提示位于报价数字下方、键盘上方，整行金边 -->
+      <button class="ai-hint" id="ai" type="button" data-ai="ready">
+        <svg class="ai-ico" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true">
+          <path d="M10 1.5l1.9 6.1 6.1 1.9-6.1 1.9L10 18.5l-1.9-7.1L2 9.5l6.1-1.9z"/>
+        </svg>
+        <span class="ai-main" id="aiMain">AI 提示 · 本桌 1 次</span>
+        <span class="ai-meta" id="aiMeta">仅大屏展示</span>
+      </button>
+      <div class="pad" id="pad">
+        <button class="key" type="button" data-key="1">1</button><button class="key" type="button" data-key="2">2</button><button class="key" type="button" data-key="3">3</button>
+        <button class="key" type="button" data-key="4">4</button><button class="key" type="button" data-key="5">5</button><button class="key" type="button" data-key="6">6</button>
+        <button class="key" type="button" data-key="7">7</button><button class="key" type="button" data-key="8">8</button><button class="key" type="button" data-key="9">9</button>
+        <button class="key" type="button" data-key="clear"><span class="del">清空</span></button><button class="key" type="button" data-key="0">0</button><button class="key" type="button" data-key="00">00</button>
+      </div>
+
+      <button class="submit" id="submit" type="button">我要报价</button>
+      <div class="q-foot" id="qfoot" hidden>
+        <span class="q-status"><i></i><span id="qstatus">报价已提交</span></span>
+        <button class="link-btn" id="modify" type="button">修改报价 <span>↗</span></button>
+      </div>
+    </section>
+
+    <div class="toast" id="toast"></div>
+  </main>
+
+  <div class="sheet-mask" id="sheetMask"></div>
+  <div class="sheet" id="sheet">
+    <div class="handle"></div>
+    <div class="sheet-head">
+      <span>报价参考与规则</span>
+      <button id="btnCloseSheet" type="button" aria-label="关闭">×</button>
+    </div>
+    <ul class="rules" id="sheetRules"></ul>
+    <div class="history">
+      <div class="h-title">本桌报价历史</div>
+      <div id="sheetHistory"><p class="h-empty">暂无报价记录</p></div>
+    </div>
+  </div>
+
+  <script type="module" src="/banker/banker.js?v=1.3.2"></script>
+</body>
+</html>

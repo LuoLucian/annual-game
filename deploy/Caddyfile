@@ -1,0 +1,10 @@
+# 云服务器 Caddy 配置（自动 HTTPS）
+# 用法：
+#   1. 域名 A 记录指向服务器公网 IP
+#   2. 安装 Caddy 后，把本文件放到 /etc/caddy/Caddyfile（或 include 本文件）
+#   3. sudo systemctl reload caddy
+# Caddy 会自动申请证书，并自动带上 X-Forwarded-Proto / X-Forwarded-Host / X-Forwarded-For 头。
+game.example.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8787
+}
