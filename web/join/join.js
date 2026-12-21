@@ -487,7 +487,7 @@ function resultView() {
   const autoFinal = !!s.autoFinal
   const isDeal = s.decision === 'deal' && !early && !autoFinal
   const diff = s.employeeDiff ?? 0
-  const splitNote = '成交金额归整桌所有，由本桌全体员工共同分配（不只是投票的人）。'
+  const splitNote = '成交金额归整桌所有，由本桌全体员工共同分配。'
   const note = isDeal
     ? diff > 0
       ? `${splitNote}成交价比初始箱多 ${money(diff)}。`
@@ -495,10 +495,10 @@ function resultView() {
         ? `${splitNote}成交价比初始箱少 ${money(-diff)}。`
         : `${splitNote}成交价与初始箱金额持平。`
     : early
-      ? '提前开启自己的初始箱，箱内金额作为本桌奖金，由整桌员工共同分配（不只是投票的人）。'
+      ? '提前开启自己的初始箱，箱内金额作为本桌奖金，由整桌员工共同分配。'
       : autoFinal
-        ? '箱子全部开完自动结束，箱内金额作为本桌奖金，由整桌员工共同分配（不只是投票的人）。'
-        : '初始箱金额作为本桌奖金，由整桌员工共同分配（不只是投票的人）。'
+        ? '箱子全部开完自动结束，箱内金额作为本桌奖金，由整桌员工共同分配。'
+        : '初始箱金额作为本桌奖金，由整桌员工共同分配。'
   return `
     <div class="spacer"></div>
     <section class="hero emp-result-hero">
@@ -506,7 +506,7 @@ function resultView() {
       <p class="offer"><span class="cur">¥</span><span>${fmtYuan(s.employeePrize)}</span></p>
       <p class="meta"><span class="res-tag ${early || autoFinal || s.decision === 'deal' ? '' : 'nodeal'}">${
         early ? '提前开箱' : autoFinal ? '全部开完' : s.decision === 'deal' ? '成交' : '继续开箱'
-      }</span><i></i><span>整桌分配 · 不只是投票的人有份</span></p>
+      }</span><i></i><span>整桌员工共同分配</span></p>
     </section>
     <div class="spacer"></div>
     <section class="vote emp-result-card">

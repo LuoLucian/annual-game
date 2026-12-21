@@ -123,7 +123,7 @@ onUnmounted(clearIntroTimers)
             <span class="so-badge">银行家报价</span>
           </div>
           <div class="so-v"><span class="cur">¥</span>{{ fmtAmount(st.bankerOffer) }}</div>
-          <div class="so-sub">成交金额归整桌所有，由本桌全体员工共同分配（不只是投票的人）</div>
+          <div class="so-sub">成交金额归整桌所有，由本桌全体员工共同分配</div>
         </div>
 
         <div class="so-mid">
@@ -154,7 +154,7 @@ onUnmounted(clearIntroTimers)
         <div class="ss-v"><span class="cur">¥</span>{{ fmtAmount(st.employeePrize) }}</div>
         <div class="ss-sub">
           <template v-if="early">
-            累计开满 {{ session.config.earlyOpenAfter ?? 5 }} 箱后提前开启初始箱 #{{ pad2(st.initialNo) }} · 箱内金额作为本桌奖金，由整桌员工共同分配（不只是投票的人）
+            累计开满 {{ session.config.earlyOpenAfter ?? 5 }} 箱后提前开启初始箱 #{{ pad2(st.initialNo) }} · 箱内金额作为本桌奖金，由整桌员工共同分配
           </template>
           <template v-else-if="autoFinal">
             11 箱全部开满 · 初始箱 #{{ pad2(st.initialNo) }} 金额 ¥{{ fmtAmount(st.caseAmount) }} 作为本桌奖金，由整桌员工共同分配

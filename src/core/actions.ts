@@ -21,6 +21,7 @@ export type ScreenActionKind =
   | 'select'
   | 'open'
   | 'ai'
+  | 'return_ai'
   | 'deal'
   | 'no_deal'
   | 'return_opening'

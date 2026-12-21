@@ -1044,6 +1044,7 @@ const server = http.createServer(async (req, res) => {
           no: t.no,
           name: t.name,
           stage: t.stage,
+          roundNo: t.roundNo,
           openedCount: openedCount(t),
           openTotal: openableTotal(s.config),
           /** v1.2.5：叫停后银行家端立即进入报价状态，员工端同步提示 */
@@ -1072,7 +1073,9 @@ const server = http.createServer(async (req, res) => {
           aiUsed: t.aiUsed,
           aiCount: t.aiCount,
           aiOfferVersion: t.aiOfferVersion ?? null,
-          aiHint: t.aiHint ? { ...t.aiHint } : null,
+          /** 银行家 AI 提示只在生成当轮显示；进入下一轮后不再下发过期分析 */
+          aiHint:
+            t.aiHint && (t.aiHint.roundNo ?? t.roundNo) === t.roundNo ? { ...t.aiHint } : null,
           aiHintCount: t.aiHintCount ?? 0,
           aiHintLeft: Math.max(0, 1 - (t.aiHintCount ?? 0)),
           maxAmount: Math.max(...s.config.caseAmounts.map((a) => a.amount))
@@ -1203,6 +1206,7 @@ const server = http.createServer(async (req, res) => {
         'open',
         'open_initial',
         'ai',
+        'return_ai',
         'deal',
         'no_deal',
         'return_opening'
@@ -1211,7 +1215,7 @@ const server = http.createServer(async (req, res) => {
         return fail(res, 403, '大屏只允许开始/切换桌、选箱、开箱、提前开箱、使用 AI、成交决策与返回开箱')
       }
       // 开始游戏与返回待机属于流程导航，不依赖大屏操作模式；其余操作仍需后台开启大屏操作模式
-      const navAction = action === 'start_table' || action === 'standby'
+      const navAction = action === 'start_table' || action === 'standby' || action === 'return_ai'
       if (!navAction && !screenControlActive(store.state)) {
         return fail(res, 403, '大屏操作模式已关闭，请在后台重新开启，或用后台按钮操作')
       }
@@ -1308,6 +1312,16 @@ const server = http.createServer(async (req, res) => {
         const result = store.commit(
           { type: 'initial_case_opened', tableNo: table.no },
           { actor: 'screen', detail: `大屏提前开启本桌初始箱 #${table.initialNo ?? '—'}，按箱内金额直接结算` }
+        )
+        if (result.ok) touch()
+        return result.ok ? ok(res) : fail(res, 409, result.error)
+      }
+
+      if (action === 'return_ai') {
+        if (store.state.page !== 'ai') return fail(res, 409, '当前不在 AI 分析页')
+        const result = store.commit(
+          { type: 'ai_returned', page: store.state.aiReturnTo || 'offer' },
+          { actor: 'screen', detail: '大屏点击立即返回报价页' }
         )
         if (result.ok) touch()
         return result.ok ? ok(res) : fail(res, 409, result.error)

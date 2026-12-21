@@ -1455,6 +1455,24 @@
 }
 .offer-meta { font-size: 14px; color: var(--ink-3); letter-spacing: 1px; }
 
+/* AI 分析页：右上角返回按钮（员工侧分析可随时返回报价页） */
+.ai-head-right { display: flex; align-items: center; gap: 18px; }
+.ai-back-btn {
+  display: inline-flex; align-items: center; gap: 6px; flex: none;
+  min-height: 40px; padding: 0 18px; border-radius: 999px; cursor: pointer;
+  font-family: var(--f-sans); font-size: 15px; font-weight: 600; letter-spacing: 1.5px;
+  color: var(--gold-100); border: 1px solid rgba(240, 201, 122, .55);
+  background: linear-gradient(165deg, rgba(96, 28, 26, .82), rgba(34, 10, 12, .88));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .32), inset 0 1px 0 rgba(255, 235, 200, .12);
+  transition: border-color .2s, background .2s, transform .2s;
+}
+.ai-back-btn:hover:not(:disabled) {
+  border-color: var(--gold-100);
+  background: linear-gradient(165deg, rgba(128, 38, 34, .9), rgba(48, 14, 16, .92));
+  transform: translateY(-1px);
+}
+.ai-back-btn:disabled { opacity: .55; cursor: default; }
+
 /* 完整一轮后的开箱页：展示银行家 AI 剩余提示次数（报价/投票阶段不展示） */
 .banker-ai-chip {
   display: inline-flex; align-items: center; gap: 7px; margin-left: 10px;

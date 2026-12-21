@@ -5,6 +5,7 @@ import { fmtAmount, fmtSignedMoney } from '../core/money'
 import { remainingAmounts } from '../core/match'
 import { aiSummary, recommendationCn, recommendationText } from '../core/ai'
 import { audio } from '../core/audio'
+import { screenAction, screenBusy } from '../core/actions'
 
 const t = computed(() => table.value)
 const rep = computed(() => t.value.ai)
@@ -87,6 +88,12 @@ onMounted(() => {
 onUnmounted(() => {
   if (rollTimer) clearInterval(rollTimer)
 })
+
+/** 员工侧 AI 分析可立即返回报价页，不等自动返回倒计时 */
+function returnFromAi() {
+  if (screenBusy.value) return
+  void screenAction('return_ai')
+}
 </script>
 
 <template>
@@ -95,10 +102,21 @@ onUnmounted(() => {
       <div class="scene-title">
         <span class="cn">AI 概率分析</span><span class="en">Probability Insight</span>
       </div>
-      <div class="scene-note">
-        第 <b style="color: var(--ai)">{{ basedVersion }}</b> 次报价 · 报价
-        <b style="color: var(--gold-200)">¥{{ fmtAmount(offer) }}</b> · 本桌 AI 已用
-        <b style="color: var(--ai)">{{ t.aiCount ?? 0 }} / {{ session.config.aiPerTable }}</b>
+      <div class="scene-note ai-head-right">
+        <span>
+          第 <b style="color: var(--ai)">{{ basedVersion }}</b> 次报价 · 报价
+          <b style="color: var(--gold-200)">¥{{ fmtAmount(offer) }}</b> · 本桌 AI 已用
+          <b style="color: var(--ai)">{{ t.aiCount ?? 0 }} / {{ session.config.aiPerTable }}</b>
+        </span>
+        <button
+          class="ai-back-btn"
+          type="button"
+          data-screen-hit="1"
+          :disabled="screenBusy"
+          @click="returnFromAi"
+        >
+          ← 返回报价页
+        </button>
       </div>
     </div>
 
