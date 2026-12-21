@@ -23,6 +23,13 @@ export const session = reactive<SessionState>(initial)
 export const now = ref(Date.now())
 export const auto = ref(params.auto)
 export const soundOn = ref(false)
+const SOUND_KEY = 'dond.sound'
+let savedSound = false
+try {
+  savedSound = typeof localStorage !== 'undefined' && localStorage.getItem(SOUND_KEY) === '1'
+} catch {
+  savedSound = false
+}
 export const uiVisible = ref(params.uiExplicit ? params.ui : !params.live)
 /** 手工切页 / 重建场景时自增，用于强制重播入场动效 */
 export const renderTick = ref(0)
@@ -51,6 +58,17 @@ export function initScreen() {
   window.setInterval(() => {
     now.value = Date.now()
   }, 200)
+
+  // 记住音效开关：上次开启过，刷新后保持开启；浏览器要求用户手势后才能恢复出声
+  if (savedSound) {
+    soundOn.value = true
+    void audio.enable().catch(() => {})
+    const resume = () => {
+      if (soundOn.value) void audio.enable().catch(() => {})
+    }
+    window.addEventListener('pointerdown', resume, { passive: true })
+    window.addEventListener('keydown', resume)
+  }
 
   if (params.ws) {
     // 接入真实后端：停用演示导演，事件全部来自服务端
@@ -109,11 +127,23 @@ export async function toggleSound() {
   if (soundOn.value) {
     audio.disable()
     soundOn.value = false
+    try {
+      localStorage.setItem(SOUND_KEY, '0')
+    } catch {
+      /* ignore */
+    }
     return
   }
   const ok = await audio.enable()
   soundOn.value = ok
-  if (ok) audio.play('coin', { tier: 'mid' })
+  if (ok) {
+    try {
+      localStorage.setItem(SOUND_KEY, '1')
+    } catch {
+      /* ignore */
+    }
+    audio.play('coin', { tier: 'mid' })
+  }
 }
 
 export function setUiVisible(v: boolean) {

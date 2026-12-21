@@ -1221,7 +1221,6 @@
   background: linear-gradient(120deg, #fff0c9, #f0c97a 55%, #d59c48);
   color: #2a1304;
   box-shadow: 0 10px 30px rgba(0, 0, 0, .34), 0 0 34px rgba(240, 201, 122, .38), inset 0 1px 0 rgba(255, 255, 255, .6);
-  animation: awardBannerGlow 2.2s ease-in-out infinite;
 }
 .settle-award .sa-k {
   font-size: 14px; font-weight: 800; letter-spacing: 3px; white-space: nowrap;
@@ -1229,10 +1228,6 @@
 }
 .settle-award .sa-src { font-size: 16px; font-weight: 700; letter-spacing: 1.5px; white-space: nowrap; }
 .settle-award b { font-family: var(--f-num); font-size: 30px; font-weight: 800; line-height: 1; letter-spacing: 1px; white-space: nowrap; }
-@keyframes awardBannerGlow {
-  0%, 100% { box-shadow: 0 10px 30px rgba(0, 0, 0, .34), 0 0 26px rgba(240, 201, 122, .3), inset 0 1px 0 rgba(255, 255, 255, .6); }
-  50% { box-shadow: 0 10px 34px rgba(0, 0, 0, .38), 0 0 52px rgba(255, 224, 150, .68), inset 0 1px 0 rgba(255, 255, 255, .8); }
-}
 .settle-faceoff { flex: 1; min-height: 320px; display: grid; grid-template-columns: 1fr 280px 1fr; gap: 20px; align-items: stretch; }
 .so-card {
   position: relative; overflow: hidden; display: flex; flex-direction: column;
@@ -1250,7 +1245,7 @@
     linear-gradient(160deg, rgba(10, 46, 37, .95), rgba(8, 22, 19, .98));
   box-shadow: 0 26px 76px rgba(0, 0, 0, .44), 0 0 54px rgba(46, 211, 154, .14), inset 0 1px 0 rgba(170, 255, 226, .18);
 }
-.so-card.case {
+.so-card.src-case {
   border-color: rgba(255, 128, 143, .54);
   background:
     radial-gradient(120% 90% at 50% 0%, rgba(255, 77, 95, .26), transparent 62%),
@@ -1262,8 +1257,8 @@
 .so-badge { padding: 4px 13px; border-radius: 999px; font-size: 13px; font-weight: 700; letter-spacing: 2px; white-space: nowrap; }
 .so-card.offer .so-k { color: #8ff5d0; }
 .so-card.offer .so-badge { color: #06210f; background: linear-gradient(120deg, #7cf0c1, #2ed39a); box-shadow: 0 4px 14px rgba(46, 211, 154, .28); }
-.so-card.case .so-k { color: #ffb9bf; }
-.so-card.case .so-badge { color: #38060a; background: linear-gradient(120deg, #ffe1b8, #f0c97a 58%, #d59c48); box-shadow: 0 4px 14px rgba(240, 201, 122, .25); }
+.so-card.src-case .so-k { color: #ffb9bf; }
+.so-card.src-case .so-badge { color: #38060a; background: linear-gradient(120deg, #ffe1b8, #f0c97a 58%, #d59c48); box-shadow: 0 4px 14px rgba(240, 201, 122, .25); }
 .so-v {
   display: flex; align-items: baseline; justify-content: center; gap: 4px;
   margin-top: 18px; font-family: var(--f-num); font-weight: 800; line-height: 1;
@@ -1272,50 +1267,31 @@
 }
 .so-v .cur { font-size: .4em; font-weight: 600; opacity: .86; }
 .so-card.offer .so-v { color: #b9ffe8; text-shadow: 0 0 46px rgba(46, 211, 154, .46), 0 8px 22px rgba(0, 0, 0, .45); }
-.so-card.case .so-v { color: #ffe4e6; text-shadow: 0 0 46px rgba(255, 77, 95, .44), 0 8px 22px rgba(0, 0, 0, .45); }
+.so-card.src-case .so-v { color: #ffe4e6; text-shadow: 0 0 46px rgba(255, 77, 95, .44), 0 8px 22px rgba(0, 0, 0, .45); }
 .so-sub { margin-top: 22px; font-size: 16px; letter-spacing: 1.5px; line-height: 1.55; color: var(--ink-2); max-width: 92%; }
 .so-card.offer .so-sub { color: rgba(206, 255, 238, .74); }
-.so-card.case .so-sub { color: rgba(255, 220, 223, .74); }
-/* 明确区分本桌获得的金额：获得方高亮，未获得方弱化 */
+.so-card.src-case .so-sub { color: rgba(255, 220, 223, .74); }
+/* 明确区分本桌获得的金额：获得方高亮，未获得方暗化（均为静态样式，无扫光/闪动） */
 .so-card.offer.won {
-  box-shadow: 0 26px 76px rgba(0, 0, 0, .44), 0 0 72px rgba(46, 211, 154, .3), inset 0 1px 0 rgba(170, 255, 226, .28), 0 0 0 2px rgba(124, 240, 193, .32);
+  border-color: rgba(124, 240, 193, .88);
+  box-shadow: 0 26px 76px rgba(0, 0, 0, .44), 0 0 70px rgba(46, 211, 154, .34), 0 0 0 2px rgba(124, 240, 193, .34), inset 0 1px 0 rgba(170, 255, 226, .3);
 }
-.so-card.case.lost { opacity: .5; filter: grayscale(.25) saturate(.5); }
-.so-card.case.lost .so-v { text-shadow: 0 8px 22px rgba(0, 0, 0, .45); }
-.so-card.case.lost .so-top, .so-card.case.lost .so-sub { opacity: .82; }
-.lost-stamp {
-  position: absolute; top: 50%; left: 50%; z-index: 3; pointer-events: none;
-  transform: translate(-50%, -50%) rotate(-12deg);
-  padding: 6px 22px; border: 3px solid rgba(255, 255, 255, .22); border-radius: 10px;
-  font-size: 54px; font-weight: 900; letter-spacing: 10px; white-space: nowrap;
-  color: rgba(255, 255, 255, .16); text-shadow: 0 0 10px rgba(0, 0, 0, .12);
+.so-card.offer.won .so-v { color: #d8fff2; text-shadow: 0 0 56px rgba(46, 211, 154, .58), 0 8px 22px rgba(0, 0, 0, .45); }
+.so-card.src-case.lost {
+  opacity: .38; filter: grayscale(.55) brightness(.82);
+  border-color: rgba(255, 128, 143, .24);
+  background: linear-gradient(160deg, rgba(40, 12, 16, .92), rgba(16, 6, 8, .97));
+  box-shadow: 0 20px 52px rgba(0, 0, 0, .34), inset 0 1px 0 rgba(255, 200, 204, .08);
 }
+.so-card.src-case.lost .so-v { text-shadow: none; }
+.so-card.src-case.lost .so-top, .so-card.src-case.lost .so-sub { opacity: .78; }
 .so-badge.win { box-shadow: 0 4px 18px rgba(46, 211, 154, .4), 0 0 0 1px rgba(255, 255, 255, .28) inset; }
-/* 获得金额的卡片：流光 + 呼吸金光，强化“本桌获得” */
-.so-card.won, .settle-single.won { animation: winnerCardGlow 2.4s ease-in-out infinite; }
-.so-card.won::before, .settle-single.won::before {
-  content: ''; position: absolute; top: -20%; bottom: -20%; left: -35%; width: 110px;
-  background: linear-gradient(105deg, transparent, rgba(255, 246, 210, .22), transparent);
-  transform: skewX(-18deg); pointer-events: none; z-index: 1;
-  animation: winnerShine 2.8s linear infinite;
-}
-.so-card.won > *, .settle-single.won > * { position: relative; z-index: 2; }
 .settle-single { position: relative; overflow: hidden; }
-@keyframes winnerCardGlow {
-  0%, 100% { box-shadow: 0 26px 76px rgba(0, 0, 0, .44), 0 0 42px rgba(240, 201, 122, .18), inset 0 1px 0 rgba(255, 236, 200, .16); }
-  50% { box-shadow: 0 26px 76px rgba(0, 0, 0, .44), 0 0 78px rgba(255, 214, 118, .48), inset 0 1px 0 rgba(255, 246, 214, .42); }
+.settle-single.won {
+  border-color: rgba(240, 201, 122, .82);
+  box-shadow: 0 26px 76px rgba(0, 0, 0, .44), 0 0 64px rgba(240, 201, 122, .26), inset 0 1px 0 rgba(255, 246, 214, .34);
 }
-.so-card.offer.won { animation-name: winnerOfferGlow; }
-@keyframes winnerOfferGlow {
-  0%, 100% { box-shadow: 0 26px 76px rgba(0, 0, 0, .44), 0 0 54px rgba(46, 211, 154, .22), inset 0 0 0 1px rgba(170, 255, 226, .22); }
-  50% { box-shadow: 0 26px 76px rgba(0, 0, 0, .44), 0 0 92px rgba(110, 255, 206, .46), inset 0 0 0 2px rgba(190, 255, 232, .5); }
-}
-@keyframes winnerShine {
-  0% { left: -40%; opacity: 0; }
-  15% { opacity: 1; }
-  70% { opacity: .9; }
-  100% { left: 115%; opacity: 0; }
-}
+.settle-single.won .ss-v { color: #fff0c2; text-shadow: 0 0 60px rgba(255, 214, 120, .5), 0 8px 22px rgba(0, 0, 0, .45); }
 
 .so-mid { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; }
 .so-vs {
@@ -1382,14 +1358,21 @@
   padding: 12px 24px; border-radius: 12px; border: 1px solid rgba(240, 201, 122, .22);
   background: rgba(16, 8, 10, .5);
 }
-.slo-pair { display: flex; align-items: center; gap: 16px; }
+.slo-pair { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .slo-item { display: flex; align-items: baseline; gap: 9px; white-space: nowrap; }
 .slo-item span { font-size: 13px; letter-spacing: 1.5px; color: var(--ink-3); }
 .slo-item b { font-family: var(--f-num); font-size: 23px; font-weight: 700; line-height: 1; color: #9bf7d5; }
-.slo-item.case b { color: #ffe4e6; }
-.slo-item.offer.lost { opacity: .58; }
+.slo-item.src-case b { color: #ffe4e6; }
+.slo-item.offer.lost { opacity: .38; filter: grayscale(.45) brightness(.85); }
 .slo-item.offer.lost b { color: var(--ink-3); text-decoration: line-through; text-decoration-color: rgba(255, 140, 150, .55); }
-.slo-item.case.won b { color: #9bf7d5; text-shadow: 0 0 18px rgba(155, 247, 213, .3); }
+.slo-item.src-case.won {
+  align-items: center; padding: 6px 14px; border-radius: 999px;
+  background: linear-gradient(120deg, rgba(46, 211, 154, .2), rgba(24, 120, 86, .16));
+  border: 1px solid rgba(124, 240, 193, .55);
+  box-shadow: 0 0 26px rgba(46, 211, 154, .16), inset 0 1px 0 rgba(190, 255, 232, .2);
+}
+.slo-item.src-case.won span { color: #a8ffdd; }
+.slo-item.src-case.won b { color: #8ff5d0; font-weight: 800; text-shadow: 0 0 22px rgba(124, 240, 193, .55); }
 .slo-vs {
   padding: 3px 9px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .16);
   font-size: 12px; font-weight: 700; letter-spacing: 1px; color: var(--ink-3);
@@ -1466,12 +1449,6 @@
   filter: blur(5px); transform-origin: 50% 100%; opacity: 0;
 }
 .settle-intro.open .si-beam { animation: siBeam .85s cubic-bezier(.2, .8, .25, 1) .08s both; }
-.si-flash {
-  position: absolute; width: 520px; height: 520px; border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 248, 225, .85), rgba(255, 222, 150, .28) 40%, transparent 70%);
-  opacity: 0; pointer-events: none;
-}
-.settle-intro.open .si-flash { animation: siFlash .65s ease-out .04s both; }
 .si-amount {
   position: absolute; top: 2%; left: 50%; z-index: 3; opacity: 0;
   transform: translate(-50%, 26px) scale(.45);
@@ -1492,9 +1469,7 @@
 .si-fade-leave-active { transition: opacity .58s ease, transform .58s ease; pointer-events: none; }
 .si-fade-leave-to { opacity: 0; transform: scale(1.035); }
 
-/* 对比 / 奖金内容在开箱动画后依次入场 */
-.settle-reveal .so-card.offer { animation: settleCardIn .68s cubic-bezier(.2, .86, .3, 1.04) .12s both; }
-.settle-reveal .so-card.case { animation: settleCardIn .68s cubic-bezier(.2, .86, .3, 1.04) .26s both; }
+/* 对比 / 奖金内容在开箱动画后依次入场（获得/未获得卡片不做闪动，保持静态高对比） */
 .settle-reveal .so-mid { animation: settleMidIn .55s ease .38s both; }
 .settle-reveal .settle-single { animation: settleCardIn .72s cubic-bezier(.2, .86, .3, 1.04) .12s both; }
 .settle-reveal .next-hint,
@@ -1522,7 +1497,6 @@
 @keyframes siRays { from { opacity: 0; transform: scale(.5); } to { opacity: .8; transform: scale(1); } }
 @keyframes siRaysSpin { to { transform: rotate(360deg); } }
 @keyframes siBeam { 0% { opacity: 0; transform: scaleY(.12); } 32% { opacity: .88; } 100% { opacity: .32; transform: scaleY(1); } }
-@keyframes siFlash { 0% { opacity: 0; transform: scale(.28); } 24% { opacity: .95; } 100% { opacity: 0; transform: scale(1.28); } }
 @keyframes siAmountIn {
   0% { opacity: 0; transform: translate(-50%, 26px) scale(.45); }
   55% { opacity: 1; transform: translate(-50%, -8px) scale(1.09); }

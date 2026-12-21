@@ -1,4 +1,5 @@
 import { api, createRealtime, esc, fmtYuan, money, pct, signed, startVersionWatch, toast } from '/common/live.js'
+import { play as sfxPlay } from '/common/sfx.js'
 
 /* 桌卡只带桌号（/join?t=3）；场次由服务端自动绑定当前场次，旧卡换场次后可继续用 */
 const q = new URLSearchParams(location.search)
@@ -26,6 +27,7 @@ let fatal = ''
 let online = true
 let loaded = false
 let sessionSeen = ''
+let lastStage = ''
 
 /* ------------------------------ 设备身份（deviceId） ------------------------------
  * 同一台手机同一个浏览器里固定一个 deviceId：
@@ -157,6 +159,7 @@ function setConn() {
 
 function apply(data) {
   if (!data) return
+  const wasLoaded = loaded
   if (data.sessionId && sessionSeen && data.sessionId !== sessionSeen) {
     // 换场次（重新开局）：身份不变，只清掉上一场的本轮选择
     myChoice = null
@@ -164,6 +167,7 @@ function apply(data) {
     pendingVote = null
     saveChoice()
     savePending()
+    lastStage = ''
     toast('活动已重新开始，已自动切换到新场次')
   }
   if (data.sessionId) {
@@ -220,6 +224,13 @@ function apply(data) {
   if (myChoice) {
     picked = null
   }
+  const nextStage = data.table?.stage ?? ''
+  if (wasLoaded && nextStage !== lastStage) {
+    if (nextStage === 'offered' && data.table?.offer != null) sfxPlay('offer')
+    else if (nextStage === 'opening') sfxPlay('open')
+    else if (nextStage === 'called') sfxPlay('call')
+  }
+  lastStage = nextStage
   render()
   flushPending()
 }
@@ -764,6 +775,7 @@ function playCoinFx(amountCents) {
   cancelAnimationFrame(fxRaf)
   const token = ++fxToken
   fxRunning = true
+  sfxPlay('result', { tier: String(Math.max(0, tier)) })
   spawnCycle()
   let cycleStart = performance.now()
   let last = cycleStart
@@ -775,6 +787,7 @@ function playCoinFx(amountCents) {
     if (now - cycleStart > cfg.dur + 260) {
       cycleStart = now
       spawnCycle()
+      sfxPlay('coins', { tier: String(Math.max(0, tier)) })
     }
     ctx.clearRect(0, 0, W, H)
     for (const r of rings) {
@@ -962,6 +975,7 @@ viewEl.addEventListener('click', (e) => {
   if (e.target.closest('[data-submit]')) {
     if (myChoice) return toast('已确认，这次报价内不能再改', true)
     if (!picked) return
+    sfxPlay('vote')
     vote(picked.choice)
     return
   }
@@ -971,6 +985,7 @@ viewEl.addEventListener('click', (e) => {
     if (view.table.roundStatus !== 'open' || view.table.stage !== 'offered') return
     if (myChoice) return toast('已确认，这次报价内不能再改', true)
     picked = { choice: btn.dataset.choice, round: view.table.roundNo, version: view.table.offerVersion ?? null }
+    sfxPlay('pick')
     render()
   }
 })

@@ -1,5 +1,6 @@
 import { computed, ref, watch } from 'vue'
 import { params, session } from '../store'
+import { audio } from './audio'
 
 /**
  * 大屏直接操作（PRD v3.4）：
@@ -66,13 +67,16 @@ export function requestScreenAction(
 ): boolean {
   if (!screenControlOn.value) {
     notifyScreen('大屏操作模式未开启，请让后台打开或使用后台按钮')
+    audio.play('warn')
     return false
   }
   confirmRequest.value = { kind, caseNo: payload.caseNo, tableNo: payload.tableNo }
+  audio.play('click')
   return true
 }
 
 export function cancelScreenAction() {
+  if (confirmRequest.value) audio.play('click')
   confirmRequest.value = null
 }
 
@@ -124,10 +128,13 @@ export async function screenAction(
       signal: ctrl.signal
     })
     const data = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null
-    if (!res.ok || !data?.ok) notifyScreen(data?.error ?? '操作没成功，请用后台按钮兜底')
-    else success = true
+    if (!res.ok || !data?.ok) {
+      notifyScreen(data?.error ?? '操作没成功，请用后台按钮兜底')
+      audio.play('warn')
+    } else success = true
   } catch {
     notifyScreen('现场服务没响应，请用后台按钮兜底')
+    audio.play('warn')
   } finally {
     clearTimeout(timer)
     inflight.delete(key)

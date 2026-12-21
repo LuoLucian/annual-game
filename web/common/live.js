@@ -1,4 +1,5 @@
 /** 手机端 / 后台共用：金额格式化、接口请求、实时连接（WebSocket 优先，SSE 兜底） */
+import { play as sfxPlay } from '/common/sfx.js'
 
 export const fmtYuan = (cents) => Math.round((cents ?? 0) / 100).toLocaleString('zh-CN')
 export const money = (cents) => `¥${fmtYuan(cents)}`
@@ -14,6 +15,7 @@ export const esc = (s) =>
 let toastEl = null
 let toastTimer = null
 export function toast(msg, isError = false) {
+  sfxPlay(isError ? 'warn' : 'ok')
   if (!toastEl) {
     toastEl = document.createElement('div')
     toastEl.className = 'toast'

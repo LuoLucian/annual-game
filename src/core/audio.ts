@@ -8,6 +8,10 @@ export type SfxId =
   | 'settle' // SFX-07 结算
   | 'ai' // SFX-08 AI 分析
   | 'warn' // SFX-09 断网 / 异常
+  | 'chest' // SFX-10 初始箱开盖
+  | 'coinBurst' // SFX-11 爆金币（按金额分档）
+  | 'click' // SFX-12 按钮点击
+  | 'next' // SFX-13 进入下一桌
 
 export const SFX_NOTE = '音效为合成占位（无外部素材），落点与画面同帧'
 
@@ -146,6 +150,38 @@ class AudioEngine {
       case 'warn':
         this.tone(523, 0.16, { type: 'sine', gain: 0.1 })
         this.tone(440, 0.24, { type: 'sine', gain: 0.1, at: 0.18 })
+        break
+      case 'chest':
+        // 初始箱开盖：闷响 + 气流 + 金色泛音
+        this.tone(96, 0.34, { type: 'sine', gain: 0.24, endFreq: 48 })
+        this.noise(0.5, { freq: 420, sweepTo: 2400, gain: 0.09 })
+        this.tone(784, 0.5, { type: 'triangle', gain: 0.06, at: 0.12 })
+        this.tone(1175, 0.55, { type: 'triangle', gain: 0.05, at: 0.2 })
+        break
+      case 'coinBurst': {
+        // 爆金币：按金额档位决定金币数量、音高与层次
+        const tier = Math.max(0, Math.min(7, Number(opts.tier) || 0))
+        const count = 5 + tier * 2
+        const base = 1046 + tier * 80
+        for (let i = 0; i < count; i++) {
+          const at = i * Math.max(0.035, 0.08 - tier * 0.005) + Math.random() * 0.025
+          const f = base * (1 + ((i * 5) % 7) * 0.09) * (1 + Math.random() * 0.03)
+          this.tone(f, 0.14 + tier * 0.02, { type: 'triangle', gain: 0.028 + tier * 0.005, at })
+        }
+        if (tier >= 4) this.noise(0.55, { freq: 3200, q: 2, gain: 0.03, at: 0.05 })
+        if (tier >= 6) {
+          this.tone(262, 0.9, { type: 'sine', gain: 0.12, at: 0.02 })
+          this.tone(392, 0.8, { type: 'sine', gain: 0.07, at: 0.06 })
+        }
+        break
+      }
+      case 'click':
+        this.tone(880, 0.045, { type: 'triangle', gain: 0.06 })
+        break
+      case 'next':
+        this.noise(0.34, { freq: 500, sweepTo: 1800, gain: 0.06 })
+        this.tone(523, 0.16, { type: 'triangle', gain: 0.07, at: 0.05 })
+        this.tone(784, 0.22, { type: 'triangle', gain: 0.07, at: 0.16 })
         break
     }
   }

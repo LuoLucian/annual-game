@@ -21,10 +21,12 @@ const nextWaiting = computed(
 )
 function startNextTable() {
   if (!nextWaiting.value || screenBusy.value) return
+  audio.play('next')
   void screenAction('start_table', { tableNo: nextWaiting.value.no })
 }
 function backStandby() {
   if (screenBusy.value) return
+  audio.play('click')
   void screenAction('standby')
 }
 const prizeTotal = computed(() =>
@@ -76,13 +78,17 @@ function clearIntroTimers() {
 }
 function skipIntro() {
   clearIntroTimers()
+  audio.play('click')
   introPhase.value = 'done'
 }
 onMounted(() => {
   audio.play('settle')
   if (introPhase.value === 'done') return
   introOpenTimer = setTimeout(() => {
-    if (introPhase.value === 'charge') introPhase.value = 'open'
+    if (introPhase.value === 'charge') {
+      introPhase.value = 'open'
+      audio.play('chest')
+    }
   }, 1150)
   introDoneTimer = setTimeout(() => {
     introOpenTimer = null
@@ -121,7 +127,6 @@ onUnmounted(clearIntroTimers)
           <div class="si-rays"></div>
           <div class="si-glow"></div>
           <div class="si-beam"></div>
-          <div class="si-flash"></div>
           <img class="si-chest closed" :src="chestClosedSrc" alt="初始箱" />
           <img class="si-chest opened" :src="chestOpenSrc" alt="初始箱已开启" />
           <div class="si-amount"><span class="cur">¥</span>{{ fmtAmount(st.caseAmount) }}</div>
@@ -168,8 +173,7 @@ onUnmounted(clearIntroTimers)
           <span class="so-diff-note" :class="diffClass">{{ diffSummary }}</span>
         </div>
 
-        <div class="so-card case lost">
-          <div class="lost-stamp">未获得</div>
+        <div class="so-card src-case lost">
           <div class="so-top">
             <span class="so-k">初始箱金额</span>
             <span class="so-badge">✕ 未获得 · 未领取</span>
@@ -207,7 +211,7 @@ onUnmounted(clearIntroTimers)
             <span>银行家最后一次报价（未获得）</span><b>¥{{ fmtAmount(st.bankerOffer) }}</b>
           </div>
           <span class="slo-vs">VS</span>
-          <div class="slo-item case won">
+          <div class="slo-item src-case won">
             <span>初始箱金额（本桌获得）</span><b>¥{{ fmtAmount(st.caseAmount) }}</b>
           </div>
         </div>

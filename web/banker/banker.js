@@ -4,6 +4,7 @@
  * 不展示、也不接收任何投票人数 / 票数 / 比例字段。
  */
 import { api, createRealtime, fmtYuan, signed, startVersionWatch } from '/common/live.js'
+import { play as sfxPlay } from '/common/sfx.js'
 
 const $ = (id) => document.getElementById(id)
 const appEl = $('app')
@@ -24,6 +25,7 @@ let lastStage = ''
 let clockExpiredNotified = false
 
 function flash(msg, isError = false, ms = 2200) {
+  if (isError) sfxPlay('warn')
   toastEl.textContent = msg
   toastEl.classList.toggle('err', isError)
   toastEl.classList.add('on')
@@ -260,6 +262,8 @@ function renderBankerSettle(t) {
   settleSig = sig
   box.innerHTML = bankerSettleHtml(t)
   box.hidden = false
+  const d = s.bankerDelta ?? s.poolDelta ?? 0
+  sfxPlay(d > 0 ? 'gain' : d < 0 ? 'loss' : 'even')
 }
 
 /* ------------------------------- 渲染 ------------------------------- */
@@ -493,6 +497,7 @@ function setDraftFromPad(key) {
     const next = `${base > 0 ? base : ''}${key}`.slice(0, 7)
     draft = Math.min(maxYuan(), Number(next) || 0)
   }
+  sfxPlay('tick')
   render()
 }
 
@@ -520,6 +525,7 @@ $('submit').addEventListener('click', () => {
 $('modify').addEventListener('click', () => {
   if (!S || state !== 'submitted') return
   if (!canRevise(S.table)) return
+  sfxPlay('tap')
   editing = true
   draft = S.table.offer != null ? Math.round(S.table.offer / 100) : 0
   replaceOnNext = true
@@ -531,8 +537,14 @@ $('callStopBtn').addEventListener('click', () => {
   callStop()
 })
 
-$('ai').addEventListener('click', () => useHint())
-$('btnRules').addEventListener('click', () => openSheet(true))
+$('ai').addEventListener('click', () => {
+  sfxPlay('tap')
+  useHint()
+})
+$('btnRules').addEventListener('click', () => {
+  sfxPlay('tap')
+  openSheet(true)
+})
 $('btnCloseSheet').addEventListener('click', () => openSheet(false))
 $('sheetMask').addEventListener('click', () => openSheet(false))
 
@@ -559,6 +571,7 @@ async function callStop() {
   draft = 0
   editing = false
   replaceOnNext = false
+  sfxPlay('call')
   render()
   try {
     await api('/api/banker/request-offer', { tableNo: S.currentTableNo })
@@ -600,6 +613,7 @@ async function submitOffer() {
     editing = false
     replaceOnNext = false
     draft = null
+    sfxPlay('cash')
     if (navigator.vibrate) navigator.vibrate([20, 40, 20])
     flash(wasEditing ? '已改价，请等待桌代表确认' : '报价已提交，等待桌代表确认')
     await load()
@@ -619,6 +633,7 @@ async function useHint() {
   if ((S.table.aiHintLeft ?? 0) <= 0) return flash('本桌 AI 提示已用完', true)
   if (state !== 'open') return flash('本次报价已锁定，AI 提示暂不可用', true)
   hintLoading = true
+  sfxPlay('ai')
   render()
   try {
     const res = await api('/api/banker/hint', { tableNo: S.currentTableNo })

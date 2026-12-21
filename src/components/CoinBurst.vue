@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
+import { audio } from '../core/audio'
 
 /** 大屏结算爆金币：按奖金金额分档，金额越大金币越多、光效/宝石/金条/金币雨越强 */
 const props = defineProps<{ amountCents: number; mode?: 'chest' | 'award' }>()
@@ -149,6 +150,7 @@ onMounted(() => {
     { count: 132, sparks: 74, size: 28, power: 1.48, rings: 3, rain: 70, ingots: 12, dur: 5400, palette: ['#fff3c4', '#ffd166', '#ff8fa3', '#7cf0c1', '#9fc4ff', '#e2b8ff', '#ffef9f'] }
   ]
   const cfg = tier >= 0 ? levels[tier] : { count: 0, sparks: 0, size: 14, power: 1, rings: 0, rain: 0, ingots: 0, dur: 2000, palette: ['#ffe6a3'] }
+  if (tier >= 0) audio.play('coinBurst', { tier: String(tier) })
   // 最终获得金额（award）比开箱瞬间再强化一档光环，保证「拿到的那份钱」更醒目
   const ringCount = cfg.rings + (props.mode === 'award' && tier >= 0 ? 1 : 0)
   const power = cfg.power * (props.mode === 'award' ? 1.1 : 1)
