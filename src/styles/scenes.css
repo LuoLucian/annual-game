@@ -904,3 +904,43 @@
 .proto-bar:hover, .proto-bar.show { opacity: 1; }
 .proto-bar .peek { letter-spacing: 1px; color: var(--gold-200); padding: 5px 12px; }
 .proto-bar .peek:hover { background: rgba(240, 201, 122, .12); }
+
+/* 银行家叫停：开箱页即时打断提示（新岁鎏金） */
+.call-interrupt {
+  position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; pointer-events: none;
+  background: radial-gradient(62% 62% at 50% 50%, rgba(10, 3, 5, .56), rgba(8, 2, 4, .22) 68%, transparent);
+  animation: callFade .18s ease-out both;
+}
+.ci-card {
+  position: relative; min-width: 580px; padding: 38px 72px 34px; text-align: center; border-radius: 18px;
+  border: 1px solid rgba(246, 208, 130, .55);
+  background:
+    radial-gradient(120% 100% at 50% 0%, rgba(190, 34, 50, .5), transparent 62%),
+    linear-gradient(170deg, rgba(34, 11, 15, .96), rgba(16, 6, 8, .96));
+  box-shadow: 0 32px 90px rgba(0, 0, 0, .66), 0 0 60px rgba(214, 68, 80, .22), inset 0 1px 0 rgba(255, 255, 255, .1);
+  animation: callPop .28s cubic-bezier(.2, .9, .3, 1.18) both;
+}
+.ci-card::after {
+  content: ""; position: absolute; left: 12%; right: 12%; bottom: 16px; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(240, 201, 122, .5), transparent);
+}
+.ci-tag {
+  display: inline-flex; align-items: center; gap: 14px; font-size: 14px; letter-spacing: 10px;
+  color: var(--gold-300); padding-left: 10px;
+}
+.ci-tag::before, .ci-tag::after {
+  content: ""; width: 34px; height: 1px; background: linear-gradient(90deg, transparent, rgba(240, 201, 122, .7));
+}
+.ci-tag::after { transform: rotate(180deg); }
+.ci-title {
+  margin: 16px 0 8px; font-family: var(--f-serif); font-size: 68px; font-weight: 700;
+  letter-spacing: 14px; padding-left: 14px;
+  background: linear-gradient(178deg, #fff9e8 4%, var(--gold-200) 40%, var(--gold-400) 80%, #b07d2b 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 8px 26px rgba(240, 201, 122, .28));
+}
+.ci-sub { margin: 0; font-size: 20px; letter-spacing: 4px; color: var(--ink-2); }
+@keyframes callFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes callPop { from { transform: translateY(14px) scale(.97); opacity: 0; } to { transform: none; opacity: 1; } }
+.call-fade-enter-active, .call-fade-leave-active { transition: opacity .18s ease; }
+.call-fade-enter-from, .call-fade-leave-to { opacity: 0; }

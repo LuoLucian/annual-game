@@ -2,7 +2,7 @@
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { session } from '../store'
 import { fmtAmount, pad2 } from '../core/money'
-import { currentRound, openedThisRound, remainingCases } from '../core/match'
+import { firstOfferNeed, remainingCases } from '../core/match'
 import { earlyOpenReady, openedCount } from '../core/tiers'
 import { requestScreenAction, screenControlOn } from '../core/actions'
 import CaseBox from '../components/CaseBox.vue'
@@ -12,17 +12,21 @@ import chestClosedSrc from '../assets/chest/chest-a.svg'
 const t = computed(
   () => session.tables.find((x) => x.no === session.currentTableNo) ?? session.tables[0]
 )
-const round = computed(() => currentRound(t.value))
-const roundOpened = computed(() => openedThisRound(t.value))
 const remaining = computed(() => remainingCases(t.value))
-const done = computed(() => round.value.openedNos.length >= round.value.targetCount)
-const need = computed(() => session.config.earlyOpenAfter ?? 5)
+/** 可开箱总数固定为 11（12 档减去 1 个初始箱）；targetCount 已废弃，不能作为是否可继续开箱的判断 */
+const totalOpenable = computed(() => Math.max(0, t.value.cases.length - 1))
 const opened = computed(() => openedCount(t.value))
+const done = computed(() => opened.value >= totalOpenable.value)
+const need = computed(() => session.config.earlyOpenAfter ?? 5)
+const firstNeed = computed(() => firstOfferNeed(session.config))
+const called = computed(() => t.value.stage === 'called')
 const canEarly = computed(() => earlyOpenReady(session, t.value))
 /** 已结算后强制切回开箱页：改为结算态，避免残留开箱文案 */
 const settled = computed(() => !!t.value.settle || t.value.stage === 'settled')
 const openedAll = computed(() => t.value.cases.filter((c) => c.status === 'opened'))
-const logCases = computed(() => (settled.value ? openedAll.value : roundOpened.value))
+const logCases = computed(() =>
+  settled.value ? openedAll.value : openedAll.value.filter((c) => c.no !== t.value.initialNo)
+)
 
 const timers: ReturnType<typeof setTimeout>[] = []
 const reduceMotion =
@@ -67,7 +71,7 @@ onUnmounted(() => timers.forEach(clearTimeout))
 
 /** 大屏点击开箱：第一次点击弹确认层（写明不可撤销），第二次点击确认后提交 */
 const canOpen = computed(
-  () => screenControlOn.value && !settled.value && t.value.stage !== 'settled' && !done.value
+  () => screenControlOn.value && !settled.value && t.value.stage === 'opening' && !done.value
 )
 
 function openCase(c: { no: number; status: string }) {
@@ -102,11 +106,10 @@ watch(
           &nbsp; 初始箱 #{{ pad2(t.initialNo ?? 0) }} 已揭晓 · 员工已选 · 未开 {{ remaining.length }} 箱
         </template>
         <template v-else>
-          <span class="round-chip">第 <b>{{ t.roundNo }}</b> 批 / 共 {{ session.config.rounds }} 批</span>
-          &nbsp; 本批已开
-          <b style="color: var(--gold-200)">{{ round.openedNos.length }} / {{ round.targetCount }}</b>
-          · 剩余 {{ remaining.length }} 箱
-          <template v-if="canOpen">&nbsp; · 点箱子后需再确认一次</template>
+          <span class="round-chip">已开 <b>{{ opened }}</b> / {{ totalOpenable }} 箱</span>
+          &nbsp; 剩余 {{ remaining.length }} 箱
+          <template v-if="called">&nbsp; · 银行家已叫停，正在报价</template>
+          <template v-else-if="canOpen">&nbsp; · 点箱子后需再确认一次</template>
         </template>
       </div>
     </div>
@@ -146,14 +149,10 @@ watch(
 
       <aside class="rail">
         <div class="rail-card">
-          <div class="k">{{ settled ? '本 桌 已 开' : '本 批 进 度' }}</div>
-          <div class="big">{{ settled ? openedAll.length : round.openedNos.length }} <em>/ {{ settled ? t.cases.length : round.targetCount }} 箱</em></div>
+          <div class="k">{{ settled ? '本 桌 已 开' : '本 桌 进 度' }}</div>
+          <div class="big">{{ settled ? openedAll.length : opened }} <em>/ {{ settled ? t.cases.length : totalOpenable }} 箱</em></div>
           <div v-if="!settled" class="prog-dots">
-            <i
-              v-for="i in Math.max(1, round.targetCount)"
-              :key="i"
-              :class="{ on: i <= round.openedNos.length }"
-            ></i>
+            <i v-for="i in Math.max(1, totalOpenable)" :key="i" :class="{ on: i <= opened }"></i>
           </div>
         </div>
         <div class="rail-card">
@@ -161,7 +160,7 @@ watch(
           <div class="big">{{ remaining.length }} <em>{{ settled ? '箱（未开）' : '箱（含初始箱）' }}</em></div>
         </div>
         <div class="rail-card">
-          <div class="k">{{ settled ? '本 桌 已 开' : '本 批 已 开' }}</div>
+          <div class="k">{{ settled ? '本 桌 已 开' : '累 计 已 开' }}</div>
           <div class="open-log">
             <div
               v-for="c in logCases"
@@ -180,7 +179,7 @@ watch(
             class="hint"
             style="font-size: 14px; color: var(--ink-3); line-height: 1.7; margin-top: 12px"
           >
-            {{ settled ? '本桌已结算，不再接受报价与开箱。' : done ? `本批开箱完成，银行家可随时提交报价（本桌还剩 ${Math.max(0, (session.config.offerLimit ?? 3) - (t.offerSeq ?? 0))} 次报价机会）。` : '报价与开箱已解耦：银行家随时可报价，开箱可继续进行。' }}
+            {{ settled ? '本桌已结算，不再接受报价与开箱。' : called ? '银行家已叫停开箱，正在填写报价，请全场稍候。' : opened < firstNeed ? `开满前 ${firstNeed} 箱后银行家可叫停报价（还差 ${firstNeed - opened} 箱），开箱可继续进行。` : `前 ${firstNeed} 箱已开满，银行家可随时叫停报价，开箱可继续进行（本桌还剩 ${Math.max(0, (session.config.offerLimit ?? 3) - (t.offerSeq ?? 0))} 次报价机会）。` }}
           </p>
         </div>
         <div class="rail-card" style="flex: 1">
@@ -213,5 +212,15 @@ watch(
         </div>
       </aside>
     </div>
+
+    <Transition name="call-fade">
+      <div v-if="called && !settled" class="call-interrupt" role="status" aria-live="assertive">
+        <div class="ci-card">
+          <span class="ci-tag">银 行 家 叫 停</span>
+          <div class="ci-title">正在报价</div>
+          <p class="ci-sub">开箱已暂停 · 请等待银行家正式报价</p>
+        </div>
+      </div>
+    </Transition>
   </section>
 </template>

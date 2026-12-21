@@ -41,6 +41,13 @@ function makeRound(no: number, targetCount: number): RoundState {
   }
 }
 
+/** 银行家最早可叫停/报价前必须开满的箱数：取首批开箱数（默认 3） */
+export function firstOfferNeed(config: SessionConfig): number {
+  const raw = Number(config.openPerRound?.[0] ?? 3)
+  const want = Number.isFinite(raw) ? Math.max(1, Math.round(raw)) : 3
+  return Math.min(want, Math.max(1, openableTotal(config)))
+}
+
 /** 每桌独立洗牌：箱号固定 1..12，金额按本桌种子打乱 */
 export function createTable(config: SessionConfig, no: number, seed: number): TableState {
   const rng = mulberry32(seed + no * 7919)
@@ -53,7 +60,7 @@ export function createTable(config: SessionConfig, no: number, seed: number): Ta
     initialNo: null,
     initialSelectedAt: 0,
     roundNo: 1,
-    rounds: [makeRound(1, config.openPerRound[0] ?? 1)],
+    rounds: [makeRound(1, 0)],
     ai: null,
     aiUsed: false,
     aiCount: 0,
@@ -253,7 +260,7 @@ export function applyEvent(state: SessionState, event: GameEvent): void {
       table.initialSelectedAt = at
       table.stage = 'opening'
       table.roundNo = 1
-      table.rounds = [makeRound(1, config.openPerRound[0] ?? 1)]
+      table.rounds = [makeRound(1, 0)]
       table.decision = null
       table.settle = null
       table.ai = null
@@ -312,8 +319,22 @@ export function applyEvent(state: SessionState, event: GameEvent): void {
       }
       break
     }
+    case 'call_stop': {
+      if (table.stage === 'settled' || table.stage === 'offered' || table.stage === 'decided') return
+      if (table.stage !== 'opening') return
+      table.stage = 'called'
+      state.currentTableNo = table.no
+      break
+    }
+    case 'call_stop_cancel': {
+      if (table.stage !== 'called') return
+      table.stage = 'opening'
+      state.currentTableNo = table.no
+      state.page = 'opening'
+      break
+    }
     case 'banker_offer_submitted': {
-      if (table.stage !== 'opening' && table.stage !== 'offered') return
+      if (table.stage !== 'opening' && table.stage !== 'called' && table.stage !== 'offered') return
       if (!table.initialNo) return
       const r = currentRound(table)
       const pending = r.offer != null && r.offerVersion != null && r.status === 'open'

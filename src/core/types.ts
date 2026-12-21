@@ -9,7 +9,7 @@ export type PageId =
   | 'settle'
   | 'board'
 export type Decision = 'deal' | 'no_deal'
-export type TableStage = 'waiting' | 'selecting' | 'opening' | 'offered' | 'decided' | 'settled'
+export type TableStage = 'waiting' | 'selecting' | 'opening' | 'called' | 'offered' | 'decided' | 'settled'
 export type RoundStatus = 'pending' | 'open' | 'archived' | 'locked'
 
 /** 金额一律使用「整数分」存储，避免浮点误差 */

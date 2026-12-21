@@ -1,5 +1,6 @@
 import type { SessionState } from './types'
-import { currentRound } from './match'
+import { firstOfferNeed } from './match'
+import { openedCount } from './tiers'
 
 export type FlowTone = 'live' | 'wait' | 'done' | 'ai'
 
@@ -31,11 +32,23 @@ export function flowHint(s: SessionState): FlowHint {
     case 'select':
       return { text: '等待选择初始宝箱', detail: `员工 ${t.no} 桌 · 第 ${t.roundNo} 批`, tone: 'live' }
     case 'opening': {
-      const r = currentRound(t)
-      const left = Math.max(0, r.targetCount - r.openedNos.length)
-      return left > 0
-        ? { text: '等待开箱', detail: `第 ${t.roundNo} 批 · 还剩 ${left} 个箱子`, tone: 'live' }
-        : { text: '等待银行家报价', detail: `第 ${t.roundNo} 批已开满`, tone: 'wait' }
+      if (t.stage === 'called') {
+        return { text: '银行家正在报价', detail: '开箱已暂停 · 等待正式报价', tone: 'wait' }
+      }
+      const opened = openedCount(t)
+      const total = Math.max(1, (s.config.caseAmounts?.length ?? 12) - 1)
+      const firstNeed = firstOfferNeed(s.config)
+      return opened < firstNeed
+        ? {
+            text: '等待开箱',
+            detail: `已开 ${opened} / ${total} 箱 · 开满前 ${firstNeed} 箱后银行家可叫停报价`,
+            tone: 'live'
+          }
+        : {
+            text: '等待银行家报价',
+            detail: `已开 ${opened} / ${total} 箱 · 银行家可随时叫停报价`,
+            tone: 'wait'
+          }
     }
     case 'offer': {
       const r = currentRound(t)

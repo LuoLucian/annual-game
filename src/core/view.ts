@@ -1,7 +1,8 @@
 import type { SessionState, TableState } from './types'
 import { roundLabel } from './view-labels'
 import { fmtAmount, fmtSignedMoney } from './money'
-import { currentRound, lastOffer, remainingCases } from './match'
+import { currentRound, firstOfferNeed, lastOffer, remainingCases } from './match'
+import { openedCount } from './tiers'
 
 export { roundLabel }
 
@@ -13,9 +14,9 @@ export function stateChip(s: SessionState): string {
       return '等待桌代表选择初始箱'
     case 'opening': {
       const t = s.tables.find((x) => x.no === s.currentTableNo) ?? s.tables[0]
-      return t?.settle || t?.stage === 'settled'
-        ? '本桌已结算 · 初始箱已揭晓'
-        : '开箱中 · 等待银行家报价'
+      if (t?.settle || t?.stage === 'settled') return '本桌已结算 · 初始箱已揭晓'
+      if (t?.stage === 'called') return '开箱暂停 · 银行家正在报价'
+      return '开箱中 · 等待银行家报价'
     }
     case 'offer':
       return '投票进行中'
@@ -48,11 +49,15 @@ export function hostLine(s: SessionState): string {
           t.settle?.caseAmount ?? 0
         )} · 员工已选`
       }
-      const r = currentRound(t)
-      const left = Math.max(0, r.targetCount - r.openedNos.length)
-      return left > 0
-        ? `正在开启第 <b>${t.roundNo}</b> 轮箱子，本轮还有 <b>${left}</b> 个箱子，请全场稍候`
-        : `本轮 <b>${r.targetCount}</b> 个箱子已开启，请银行家查看剩余箱子并提交第 ${t.roundNo} 轮报价`
+      if (t.stage === 'called') {
+        return '银行家已叫停开箱，正在填写报价，请全场稍候'
+      }
+      const opened = openedCount(t)
+      const total = Math.max(1, (s.config.caseAmounts?.length ?? 12) - 1)
+      const firstNeed = firstOfferNeed(s.config)
+      return opened < firstNeed
+        ? `正在开启箱子，已开 <b>${opened} / ${total}</b> 箱；开满前 <b>${firstNeed}</b> 箱后银行家可叫停报价`
+        : `已开 <b>${opened} / ${total}</b> 箱，等待银行家决定是否报价`
     }
     case 'offer': {
       const r = currentRound(t)

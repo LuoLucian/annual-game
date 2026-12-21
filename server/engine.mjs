@@ -297,6 +297,13 @@ export function openedCount(table) {
   return table.cases.filter((c) => c.status === 'opened' && c.no !== table.initialNo).length
 }
 
+/** 银行家最早可叫停/报价前的必需开箱数：取首批开箱数（默认 3） */
+export function firstOfferNeed(config) {
+  const raw = Number(config?.openPerRound?.[0] ?? 3)
+  const want = Number.isFinite(raw) ? Math.max(1, Math.round(raw)) : 3
+  return Math.min(want, Math.max(1, openableTotal(config || {})))
+}
+
 /** 投票分母：按已扫码去重人数统计 */
 export function voteBase(table) {
   const joined = Object.keys(table.devices ?? {}).length
@@ -720,6 +727,11 @@ export function applyEvent(state, event) {
         return { ok: false, error: '当前阶段不能报价' }
       }
       const offer = Math.max(10, Math.round(Number(event.offer) || 0))
+      // 首轮保护：银行家必须等前 3 个箱子开完才能叫停/报价（与叫停接口同一口径）
+      const needFirst = firstOfferNeed(config)
+      if (openedCount(table) < needFirst) {
+        return { ok: false, error: `需先开满前 ${needFirst} 个箱子才能报价（当前已开 ${openedCount(table)} 箱）` }
+      }
       const r = currentRound(table)
       const pending = r.offer != null && r.offerVersion != null && r.status === 'open'
       const asRevision = !!event.asRevision
@@ -848,6 +860,11 @@ export function applyEvent(state, event) {
       if (table.stage === 'decided') return { ok: false, error: '桌代表已确认决策，不能叫停' }
       if (table.stage !== 'opening') return { ok: false, error: '当前不在开箱阶段，不能叫停' }
       if (!table.initialNo) return { ok: false, error: '尚未选择初始箱，不能叫停' }
+      // 首轮保护：前 3 个箱子开完前不能叫停去报价
+      const needFirst = firstOfferNeed(config)
+      if (openedCount(table) < needFirst) {
+        return { ok: false, error: `需先开满前 ${needFirst} 个箱子才能叫停报价（当前已开 ${openedCount(table)} 箱）` }
+      }
       // v1.2.6：报价次数已用完时不允许叫停，避免叫停后无法提交报价
       if ((table.offerSeq ?? 0) >= (config.offerLimit ?? 3)) {
         return { ok: false, error: `本桌 ${config.offerLimit ?? 3} 次报价已用完，不能再叫停` }

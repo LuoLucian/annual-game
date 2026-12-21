@@ -46,6 +46,11 @@ function scheduleLoad() {
 
 /* ------------------------------- 状态机 ------------------------------- */
 
+/** 银行家最早可叫停/报价前必须开满的箱数（默认前 3 箱） */
+function firstNeed() {
+  return S?.firstOfferNeed ?? 3
+}
+
 function computeState(t) {
   if (t.stage === 'settled' || t.stage === 'decided') return 'waiting'
   if (t.stage === 'offered') {
@@ -53,7 +58,10 @@ function computeState(t) {
     return editing ? 'open' : 'submitted'
   }
   if (t.stage === 'called') return t.offerLeft > 0 ? 'open' : 'waiting'
-  if (t.stage === 'opening') return t.offerLeft > 0 ? 'open' : 'waiting'
+  if (t.stage === 'opening') {
+    if ((t.openedCount ?? 0) < firstNeed()) return 'waiting'
+    return t.offerLeft > 0 ? 'open' : 'waiting'
+  }
   return 'waiting'
 }
 
@@ -85,6 +93,13 @@ function whatFor(t) {
   if (t.stage === 'offered') return { badge: '已锁定', turn: '本次报价已锁定' }
   if (t.stage === 'waiting' || t.stage === 'selecting') {
     return { badge: '等待中', turn: `等待员工 ${t.no} 桌开始并选定初始箱` }
+  }
+  if (t.stage === 'opening' && (t.openedCount ?? 0) < firstNeed()) {
+    const need = firstNeed()
+    return {
+      badge: '开箱中',
+      turn: `开满前 ${need} 箱后可叫停报价（已开 ${t.openedCount ?? 0} / ${need}）`
+    }
   }
   if ((t.offerLeft ?? 0) <= 0) {
     return { badge: '等待中', turn: `本桌 ${t.offerLimit ?? 3} 次报价已用完` }
@@ -207,7 +222,7 @@ function renderSheet(t) {
   $('sheetRules').innerHTML = `
     <li><b>AI 提示</b>每桌 1 次，点击后给出建议报价与区间，结果只在本机与大屏展示。</li>
     <li>每桌最多报价 <b>${t.offerLimit ?? S.offerLimit ?? 3}</b> 次；本次报价待决时可改价 <b>${t.maxRevisionsPerOffer ?? 1}</b> 次。</li>
-    <li>开箱阶段可点「我要报价」叫停开箱；叫停不计报价次数，真正提交报价才算一次。</li>
+    <li>开满前 <b>${firstNeed()}</b> 箱后可点「我要报价」叫停开箱；叫停不计报价次数，真正提交报价才算一次。</li>
     <li>报价须为 10 元整数倍且不超过最高档；桌代表确认后本次报价锁定，不能再改。</li>
     <li>累计开满 <b>${earlyNeed}</b> 箱后，桌代表可提前开箱直接结算。</li>`
   const reco = hint
@@ -286,6 +301,9 @@ async function callStop() {
   const t = S.table
   if (t.stage === 'called') return flash('已叫停，请直接填写并提交报价', true)
   if (t.stage !== 'opening') return flash('只有开箱阶段可以叫停', true)
+  if ((t.openedCount ?? 0) < firstNeed()) {
+    return flash(`需先开满前 ${firstNeed()} 个箱子才能叫停报价（已开 ${t.openedCount ?? 0} 箱）`, true)
+  }
   if ((t.offerLeft ?? 0) <= 0) return flash('本桌报价次数已用完，不能再叫停', true)
   stopLoading = true
   submitting = true
