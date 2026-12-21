@@ -908,7 +908,7 @@ export function applyEvent(state, event) {
         const initial = table.cases.find((c) => c.status === 'initial')
         // 自动开初始箱同样与银行家最后一次报价比较结算
         const offer = lastOffer(table) ?? 0
-        const pending = r.offer != null && r.status === 'open'
+        const pending = r.offer != null && r.offerVersion != null && (r.status === 'open' || r.status === 'locked')
         if (initial) {
           initial.status = 'opened'
           initial.openedAt = at
@@ -969,6 +969,10 @@ export function applyEvent(state, event) {
         return { ok: false, error: '当前阶段不能报价' }
       }
       const offer = Math.max(10, Math.round(Number(event.offer) || 0))
+      // 报价上限统一口径：预算动态模式按本桌实际抽出的最高档，固定档位按配置最高档
+      const drawnMax = table.cases.reduce((m, c) => Math.max(m, c.amount || 0), 0)
+      const tableMax = drawnMax > 0 ? drawnMax : Math.max(...config.caseAmounts.map((a) => a.amount))
+      if (offer > tableMax) return { ok: false, error: `报价不能超过本桌最高档 ¥${tableMax / 100}` }
       // 首轮保护：银行家必须等前 3 个箱子开完才能叫停/报价（与叫停接口同一口径）
       const needFirst = firstOfferNeed(config)
       if (openedCount(table) < needFirst) {
@@ -1268,7 +1272,8 @@ export function applyEvent(state, event) {
       const r = currentRound(table)
       // 与银行家最后一次报价比较结算（包含本轮待决报价或之前轮次最后一次报价）
       const offer = lastOffer(table) ?? 0
-      const pending = r.status === 'open' && r.offer != null && r.offerVersion != null
+      // 投票已锁定时仍属于「本轮有报价待决」，同样要更新报价去向，避免历史里停留在 pending
+      const pending = r.offer != null && r.offerVersion != null && (r.status === 'open' || r.status === 'locked')
       initial.status = 'opened'
       initial.openedAt = at
       const calc = settle('no_deal', offer, initial.amount, state.leaderPool, config.leaderPoolCap, {
@@ -1283,6 +1288,7 @@ export function applyEvent(state, event) {
         poolBefore: state.leaderPool,
         ...calc,
         earlyOpen: true,
+        autoFinal: false,
         abandonedOffer: offer > 0,
         settledAt: at
       }
@@ -1310,7 +1316,10 @@ export function applyEvent(state, event) {
       const offer = lastOffer(table) ?? 0
       const initial = table.cases.find((c) => c.no === table.initialNo)
       const caseAmount = initial?.amount ?? 0
-      const calc = settle(decision, offer, caseAmount, state.leaderPool, config.leaderPoolCap)
+      const calc = settle(decision, offer, caseAmount, state.leaderPool, config.leaderPoolCap, {
+        // 不成交：与提前开箱 / 11 箱自动终局同一口径，最后报价高于初始箱的差额补充奖金池
+        forfeit: decision !== 'deal' && offer > 0
+      })
       // 服务端已算好结算明细时直接采用（回放与快照保持完全一致）
       table.settle = {
         decision,
@@ -1325,7 +1334,14 @@ export function applyEvent(state, event) {
       if (initial) initial.status = 'opened'
       table.stage = 'settled'
       const cr = currentRound(table)
-      cr.offerStatus = decision === 'deal' ? 'accepted' : 'rejected'
+      cr.offerStatus =
+        decision === 'deal'
+          ? 'accepted'
+          : offer > 0
+            ? table.settle.poolDeltaSource === 'forfeited_offer'
+              ? 'forfeited'
+              : 'dropped'
+            : 'rejected'
       if (table.callStop?.active) {
         table.callStop.active = false
         table.callStop.resolvedAt = at
@@ -1372,7 +1388,8 @@ export function publicSession(state) {
     },
     tables: state.tables.map((t) => {
       // 大屏不下发银行家 AI 提示（aiHint / aiHintCount），避免暴露银行家使用 AI
-      const { devices, voters, aiHint, aiHintCount, ...pub } = t
+      // callStop 也不整对象下发：其中 pausedBy / pausedAt 会暴露银行家用了 AI 提示暂停倒计时
+      const { devices, voters, aiHint, aiHintCount, callStop, ...pub } = t
       return {
         ...pub,
         voteBase: voteBase(t),

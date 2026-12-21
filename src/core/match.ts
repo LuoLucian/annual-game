@@ -467,10 +467,9 @@ export function applyEvent(state: SessionState, event: GameEvent): void {
       break
     }
     case 'round_continue': {
+      // 与后端 engine 保持一致：不再限制批次推进与最大轮次，决策「继续开箱」后直接进入下一轮
       if (table.stage === 'settled') return
-      if (table.roundNo >= config.rounds) return
       const r = currentRound(table)
-      if (r.openedNos.length < r.targetCount) return
       if (r.status === 'open') return
       if (table.stage === 'decided' && table.decision === 'deal') return
       const prevUsed = r.offerCount ?? r.offerHistory?.length ?? 0
@@ -538,7 +537,7 @@ export function applyEvent(state: SessionState, event: GameEvent): void {
       const r = currentRound(table)
       // 与银行家最后一次报价比较结算（包含本轮待决报价或之前轮次最后一次报价）
       const offer = lastOffer(table) ?? 0
-      const pending = r.status === 'open' && r.offer != null && r.offerVersion != null
+      const pending = r.offer != null && r.offerVersion != null && (r.status === 'open' || r.status === 'locked')
       initial.status = 'opened'
       initial.openedAt = at
       const calc = settle('no_deal', offer, initial.amount, state.leaderPool, config.leaderPoolCap, {
@@ -553,6 +552,7 @@ export function applyEvent(state: SessionState, event: GameEvent): void {
         poolBefore: state.leaderPool,
         ...calc,
         earlyOpen: true,
+        autoFinal: false,
         abandonedOffer: offer > 0,
         settledAt: at,
         // 服务端下发的结算明细优先
@@ -573,7 +573,10 @@ export function applyEvent(state: SessionState, event: GameEvent): void {
       const offer = lastOffer(table) ?? 0
       const initial = table.cases.find((c) => c.no === table.initialNo)
       const caseAmount = event.settle?.caseAmount ?? initial?.amount ?? 0
-      const calc = settle(decision, offer, caseAmount, state.leaderPool, config.leaderPoolCap)
+      const calc = settle(decision, offer, caseAmount, state.leaderPool, config.leaderPoolCap, {
+        // 与后端一致：不成交且最后报价高于初始箱时，差额补充奖金池
+        forfeit: decision !== 'deal' && offer > 0
+      })
       table.settle = {
         decision,
         bankerOffer: offer,
@@ -587,6 +590,15 @@ export function applyEvent(state: SessionState, event: GameEvent): void {
       }
       if (initial) initial.status = 'opened'
       table.stage = 'settled'
+      const cr = currentRound(table)
+      cr.offerStatus =
+        decision === 'deal'
+          ? 'accepted'
+          : offer > 0
+            ? calc.poolDeltaSource === 'forfeited_offer'
+              ? 'forfeited'
+              : 'dropped'
+            : 'rejected'
       table.rounds.forEach((r) => {
         if (r.status === 'open') r.status = 'locked'
       })

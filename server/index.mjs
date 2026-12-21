@@ -420,6 +420,17 @@ function tableByNo(no) {
   return store.state.tables.find((t) => t.no === Number(no)) ?? null
 }
 
+/**
+ * 本桌最高可报金额（分）：
+ * - 预算动态模式：取本桌实际抽出的最高档（可能高于或低于固定档顶奖）
+ * - 尚未抽取 / 固定档位：回退到配置里的最高档
+ */
+function tableMaxAmount(table, config = store.state.config) {
+  const drawnMax = (table?.cases ?? []).reduce((m, c) => Math.max(m, c.amount || 0), 0)
+  if (drawnMax > 0) return drawnMax
+  return Math.max(...config.caseAmounts.map((a) => a.amount))
+}
+
 async function runAi(tableNo, actor) {
   const table = tableByNo(tableNo)
   if (!table) return { ok: false, error: '桌号不存在' }
@@ -1076,7 +1087,7 @@ const server = http.createServer(async (req, res) => {
             t.aiHint && (t.aiHint.roundNo ?? t.roundNo) === t.roundNo ? { ...t.aiHint } : null,
           aiHintCount: t.aiHintCount ?? 0,
           aiHintLeft: Math.max(0, 1 - (t.aiHintCount ?? 0)),
-          maxAmount: Math.max(...s.config.caseAmounts.map((a) => a.amount)),
+          maxAmount: tableMaxAmount(t, s.config),
           /** 结算结果：银行家端据此展示本桌赚钱/亏钱的循环动画，直到下一桌开始 */
           settle: t.settle ? { ...t.settle } : null
         },
@@ -1105,8 +1116,8 @@ const server = http.createServer(async (req, res) => {
       if (!Number.isFinite(offerYuan) || offerYuan <= 0) return fail(res, 400, '报价必须是大于 0 的整数元')
       if (!Number.isInteger(offerYuan)) return fail(res, 400, '报价必须为整数元')
       if (offerYuan % 10 !== 0) return fail(res, 400, '报价必须是 10 的整数倍（元）')
-      const maxYuan = Math.max(...store.state.config.caseAmounts.map((a) => a.amount)) / 100
-      if (offerYuan > maxYuan) return fail(res, 400, `报价不能超过最高档 ¥${maxYuan}`)
+      const maxYuan = tableMaxAmount(table) / 100
+      if (offerYuan > maxYuan) return fail(res, 400, `报价不能超过本桌最高档 ¥${maxYuan}`)
       const round = currentRound(table)
       const result = store.commit(
         {
@@ -1631,7 +1642,10 @@ const server = http.createServer(async (req, res) => {
         const offer = lastOffer(table) ?? 0
         const initial = table.cases.find((c) => c.no === table.initialNo)
         const caseAmount = initial?.amount ?? 0
-        const calc = settle(table.decision, offer, caseAmount, s.leaderPool, s.config.leaderPoolCap)
+        const calc = settle(table.decision, offer, caseAmount, s.leaderPool, s.config.leaderPoolCap, {
+          // 不成交时与「提前开箱 / 11 箱自动终局」同一口径：最后报价高于初始箱的差额补充奖金池
+          forfeit: table.decision !== 'deal' && offer > 0
+        })
         const payload = {
           decision: table.decision,
           bankerOffer: offer,
@@ -1707,6 +1721,8 @@ const server = http.createServer(async (req, res) => {
         const offerYuan = Number(body.offerYuan)
         if (!Number.isInteger(offerYuan) || offerYuan <= 0) return fail(res, 400, '报价必须是正整数元')
         if (offerYuan % 10 !== 0) return fail(res, 400, '报价必须是 10 的整数倍（元）')
+        const maxYuan = tableMaxAmount(table) / 100
+        if (offerYuan > maxYuan) return fail(res, 400, `报价不能超过本桌最高档 ¥${maxYuan}`)
         const result = store.commit(
           {
             type: 'banker_offer_submitted',
