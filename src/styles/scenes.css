@@ -1572,6 +1572,23 @@
   100% { opacity: 1; transform: translateY(0) scale(1); box-shadow: none; }
 }
 
+/* 顶部「剩余金额」轨道：预算模式待抽取占位 / 抽完后金额替换落定 */
+.tier-chip.pending {
+  color: rgba(251, 243, 230, .3) !important;
+  border-color: rgba(240, 201, 122, .14) !important;
+  background: rgba(255, 255, 255, .02) !important;
+  box-shadow: none !important;
+  font-variant-numeric: tabular-nums;
+}
+.tier-rail .tier-grid.rail-just-drawn .tier-chip {
+  animation: railChipLanded .5s cubic-bezier(.2, .85, .3, 1.18) both;
+}
+@keyframes railChipLanded {
+  0% { opacity: .1; transform: translateY(-12px) scale(.55); color: #fff8e2; box-shadow: 0 0 20px rgba(255, 212, 112, .95); }
+  58% { opacity: 1; transform: translateY(2px) scale(1.08); box-shadow: 0 0 14px rgba(255, 200, 92, .5); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
 /* AI 分析页：右上角返回按钮（员工侧分析可随时返回报价页） */
 .ai-head-right { display: flex; align-items: center; gap: 18px; }
 .ai-back-btn {

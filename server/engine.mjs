@@ -37,7 +37,7 @@ export const DEFAULT_CONFIG = {
   caseAmounts: CASE_AMOUNTS,
   /** 金额模式：fixed = 经典固定档位；budget = 按整场总预算动态抽取（每桌初始化抽取一次） */
   amountMode: 'fixed',
-  /** 预算动态模式：整场游戏总预算（分），作为约最高兑付参考，软约束 */
+  /** 预算动态模式：整场游戏总预算（分），仅作为每桌顶奖抽取的参考，超出不影响兑付 */
   totalBudget: 0,
   leaderInitialPool: 20000,
   votersPerTable: 10,
@@ -231,22 +231,20 @@ export function budgetSnapshot(state) {
   }
 }
 
-/** 将基准档位比例整体缩放到目标金额，并做百/十/五元取整，保持原有分布比例与递增唯一性 */
-export function scaleBudgetAmounts(baseDefs, targetMaxCents, factor = 1) {
+/** 预算模式单桌顶奖范围（元）：顶奖最低 2000、最高 4000，整元取整 */
+export const BUDGET_TOP_MIN_YUAN = 2000
+export const BUDGET_TOP_MAX_YUAN = 4000
+
+/**
+ * 将固定档位金额按比例整体缩放到指定顶奖（分），全部按整元取整。
+ * 例：顶奖 3000 → 顶奖 4000 时，固定 [10,20,50,...,3000] 变为 [13,27,67,...,4000]。
+ */
+export function scaleBudgetAmounts(baseDefs, topCents) {
   const baseMax = Math.max(1, ...baseDefs.map((d) => d.amount))
-  const nice = (cents) => {
-    const yuan = cents / 100
-    if (yuan >= 1000) return Math.round(yuan / 100) * 100
-    if (yuan >= 100) return Math.round(yuan / 10) * 10
-    return Math.max(5, Math.round(yuan / 5) * 5)
-  }
-  let prev = 0
+  const topYuan = Math.max(1, Math.round(topCents / 100))
   return baseDefs.map((d) => {
-    const rawYuan = (d.amount / baseMax) * (targetMaxCents / 100) * factor
-    let yuan = nice(rawYuan * 100)
-    if (yuan <= prev) yuan = prev + (prev < 100 ? 5 : prev < 1000 ? 10 : 100)
-    prev = yuan
-    return { amount: Math.max(500, Math.round(yuan * 100)), tier: d.tier }
+    const yuan = Math.max(1, Math.round((d.amount / baseMax) * topYuan))
+    return { amount: yuan * 100, tier: d.tier }
   })
 }
 
@@ -773,10 +771,17 @@ export function applyEvent(state, event) {
       }
       const snap = budgetSnapshot(state)
       const rng = mulberry32(((state.seed ^ (table.no * 7919) ^ (at & 0xffffffff)) >>> 0) || 1)
-      // 每桌抽取时在参考预算附近轻微浮动（±6%），作为“大概最高兑付”的互动感
-      const roll = 0.94 + rng() * 0.12
-      const target = Math.max(50000, Math.round(Math.max(0, snap.perTable) * roll))
-      const scaled = scaleBudgetAmounts(config.caseAmounts, target, 1)
+      // 预算仅作参考：按剩余预算/剩余桌数得到参考顶奖，再限制在 2000–4000 元内随机浮动 ±8%；
+      // 实际兑付超过预算也不影响，仍按固定档位比例生成整元金额。
+      const refTop = Math.max(0, snap.perTable)
+      const clampedRef = Math.min(BUDGET_TOP_MAX_YUAN * 100, Math.max(BUDGET_TOP_MIN_YUAN * 100, refTop))
+      const roll = 0.92 + rng() * 0.16
+      const topYuan = Math.min(
+        BUDGET_TOP_MAX_YUAN,
+        Math.max(BUDGET_TOP_MIN_YUAN, Math.round((clampedRef / 100) * roll))
+      )
+      const target = topYuan * 100
+      const scaled = scaleBudgetAmounts(config.caseAmounts, target)
       const order = shuffle(
         scaled.map((x, i) => ({ ...x, i })),
         mulberry32(((state.seed + table.no * 104729 + at) >>> 0) || 2)

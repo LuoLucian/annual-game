@@ -12,9 +12,14 @@ export interface TierSlot {
  * 同金额重复档位按多重集合处理（开出一个就划掉一个）。
  */
 export function tierSlots(session: SessionState, table: TableState | undefined): TierSlot[] {
-  const list = session.config.caseAmounts?.length
-    ? session.config.caseAmounts.map((a) => a.amount)
-    : CASE_AMOUNTS.map((a) => a.amount)
+  const isBudget = session.config.amountMode === 'budget'
+  const list = isBudget
+    ? table?.amountsDrawn && table?.amounts?.length
+      ? table.amounts.slice().sort((a, b) => a - b)
+      : []
+    : session.config.caseAmounts?.length
+      ? session.config.caseAmounts.map((a) => a.amount)
+      : CASE_AMOUNTS.map((a) => a.amount)
   const opened = (table?.cases ?? []).filter((c) => c.status === 'opened').map((c) => c.amount)
   const pool = opened.slice()
   return list.map((amount) => {

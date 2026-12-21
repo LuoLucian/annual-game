@@ -3,6 +3,7 @@ import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { session } from '../store'
 import { fmtAmount, pad2 } from '../core/money'
 import { requestScreenAction, screenAction, screenBusy, screenControlOn } from '../core/actions'
+import { railRevealHold } from '../core/drawFx'
 import CaseBox from '../components/CaseBox.vue'
 
 type DrawPhase = 'idle' | 'rolling' | 'locking' | 'flying' | 'done'
@@ -25,7 +26,6 @@ const rollValues = ref<number[]>([])
 const lockedCount = ref(0)
 const justDrawn = ref(false)
 const rollGridEl = ref<HTMLElement | null>(null)
-const valueListEl = ref<HTMLElement | null>(null)
 
 let rollTimer: ReturnType<typeof setInterval> | null = null
 let justDrawnTimer: ReturnType<typeof setTimeout> | null = null
@@ -90,6 +90,7 @@ function stopRollTimer() {
 
 function startRolling() {
   stopRollTimer()
+  railRevealHold.value = true
   drawing.value = true
   drawPhase.value = 'rolling'
   rollTarget = null
@@ -103,6 +104,7 @@ function startRolling() {
 
 function abortDraw() {
   stopRollTimer()
+  railRevealHold.value = false
   drawing.value = false
   drawPhase.value = 'idle'
   rollTarget = null
@@ -125,7 +127,10 @@ async function waitForTargets(timeoutMs = 2200): Promise<number[] | null> {
 async function flyToPanel(count: number) {
   await nextTick()
   const cells = Array.from(rollGridEl.value?.querySelectorAll<HTMLElement>('.dr-cell') ?? [])
-  const targets = Array.from(valueListEl.value?.querySelectorAll<HTMLElement>('span') ?? [])
+  // 飞入大屏顶部「剩余金额」轨道（替换上面的 12 个金额）
+  const targets = Array.from(
+    document.querySelectorAll<HTMLElement>('.tier-rail .tier-chip')
+  )
   if (!cells.length || cells.length !== count || targets.length !== count) {
     await sleep(320)
     return
@@ -180,8 +185,9 @@ async function runDrawReveal(startedAt: number) {
     lockedCount.value = target.length
     await sleep(340)
 
-    // 缩小飞入大屏右侧十二档奖池的每个金额格
+    // 缩小飞入大屏顶部「剩余金额」轨道的每个金额格，落定后替换上方金额
     await flyToPanel(target.length)
+    railRevealHold.value = false
     drawing.value = false
     drawPhase.value = 'done'
     justDrawn.value = true
@@ -191,6 +197,7 @@ async function runDrawReveal(startedAt: number) {
     }, 1300)
   } finally {
     stopRollTimer()
+    railRevealHold.value = false
     animating = false
   }
 }
@@ -220,6 +227,7 @@ watch(drawn, (now, prev) => {
 
 onUnmounted(() => {
   stopRollTimer()
+  railRevealHold.value = false
   if (justDrawnTimer) clearTimeout(justDrawnTimer)
 })
 </script>
@@ -248,8 +256,8 @@ onUnmounted(() => {
         <div class="dg-kicker">预 算 动 态 档 位 · 每桌仅 1 次</div>
         <div class="dg-title">抽取本桌 12 档奖金</div>
         <p class="dg-desc">
-          按整场剩余预算动态生成，金额比例延续现有档位结构；<br />
-          本桌未用完的预算会自动滚动到后续桌。
+          按固定档位比例生成整元金额，顶奖 ¥2,000–¥4,000；<br />
+          整场总预算仅作参考，未用完预算自动滚动到后续桌。
         </p>
         <button
           class="dg-btn"
@@ -318,7 +326,7 @@ onUnmounted(() => {
           <div v-if="isBudget && !drawn" class="value-list pending">
             <span class="pending-pill">等待本桌抽取金额</span>
           </div>
-          <div v-else ref="valueListEl" class="value-list" :class="{ 'just-drawn': justDrawn }">
+          <div v-else class="value-list" :class="{ 'just-drawn': justDrawn }">
             <span
               v-for="(a, i) in amounts"
               :key="a + '-' + i"
@@ -336,7 +344,7 @@ onUnmounted(() => {
             <span class="t5"><i></i>终极大奖 3,000</span>
           </div>
           <p v-else class="hint" style="margin-top: 12px">
-            预算动态模式：比例参考固定档位整体缩放，每桌开局抽取一次，剩余预算自动滚动到后续桌。
+            预算动态模式：按固定档位比例整体缩放并取整，顶奖 ¥2,000–¥4,000；总预算仅作参考，超出不影响兑付。
           </p>
           <p class="hint" style="margin-top: 14px">
             箱内金额归整桌所有，由整桌员工共同分配；每桌仅 1 次银行家 AI 提示，仅银行家本机可见。

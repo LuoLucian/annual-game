@@ -300,8 +300,8 @@ function renderConfigSummary() {
   const spent = settled.reduce((a, t) => a + (t.settle?.employeePrize ?? 0), 0)
   const budgetLeft = (c.totalBudget ?? 0) - spent
   const budgetRow = isBudget
-    ? `<tr><th>金额模式</th><td>预算动态 · 每桌抽取</td><th>整场总预算</th><td>${money(c.totalBudget ?? 0)}</td></tr>
-       <tr><th>已结算支出</th><td>${money(spent)}</td><th>剩余预算</th><td>${money(budgetLeft)}</td></tr>`
+    ? `<tr><th>金额模式</th><td>预算动态 · 每桌抽取</td><th>整场总预算（参考）</th><td>${money(c.totalBudget ?? 0)}</td></tr>
+       <tr><th>已结算支出</th><td>${money(spent)}</td><th>剩余参考预算</th><td>${money(budgetLeft)}</td></tr>`
     : `<tr><th>金额模式</th><td>固定档位（原玩法）</td><th>每桌抽取</th><td>无需抽取</td></tr>`
   $('configSummary').innerHTML = `
     <div class="table-wrap"><table class="table">
@@ -717,7 +717,7 @@ $('configForm').addEventListener('submit', async (e) => {
   const amountMode = $('cfgAmountMode').value === 'budget' ? 'budget' : 'fixed'
   const totalBudget = Number($('cfgBudget').value || 0)
   if (amountMode === 'budget' && !(totalBudget > 0)) {
-    return toast('预算动态模式请填写大于 0 的整场总预算', true)
+    return toast('预算动态模式请填写大于 0 的参考总预算', true)
   }
   const payload = {
     tableCount: Number($('cfgTables').value),
