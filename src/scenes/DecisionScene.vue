@@ -16,8 +16,8 @@ const aiText = computed(() =>
   t.value.ai ? `${recommendationText(t.value.ai)}（仅参考）` : '未使用'
 )
 
-/** 不成交结果页停留 10 秒后自动回开箱页；期间可在大屏点击立即返回 */
-const remain = ref(10)
+/** 成交：5 秒后自动进入结算画面（无需后台确认）；不成交：10 秒后自动回开箱页，期间可点击立即返回 */
+const remain = ref(isDeal.value ? 5 : 10)
 let tick: ReturnType<typeof setInterval> | null = null
 
 function returnOpening() {
@@ -81,7 +81,9 @@ onUnmounted(() => {
             立即返回开箱
           </button>
         </template>
-        <template v-else>后台正在确认结算</template>
+        <template v-else>
+          <span class="dr-count deal"><b>{{ remain }}</b> 秒后自动进入结算画面</span>
+        </template>
       </div>
     </div>
   </section>

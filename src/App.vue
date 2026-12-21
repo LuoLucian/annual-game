@@ -79,7 +79,7 @@ watch(
     curtainTimer = setTimeout(() => {
       curtain.value = { ...curtain.value, show: false }
       curtainTimer = null
-    }, 860)
+    }, 1800)
   }
 )
 
@@ -231,12 +231,10 @@ function onTableCount(e: Event) {
       <div v-if="curtain.show" :key="curtain.key" class="phase-curtain" aria-hidden="true">
         <div class="pc-sweep"></div>
         <div class="pc-inner">
-          <span class="pc-orn pc-orn-l"></span>
-          <div class="pc-mark">千</div>
-          <div class="pc-title">{{ curtain.cn }}</div>
-          <div class="pc-en">{{ curtain.en }}</div>
-          <div class="pc-rule"><i></i><b>✦</b><i></i></div>
-          <span class="pc-orn pc-orn-r"></span>
+          <i class="pc-line l"></i>
+          <span class="pc-title">{{ curtain.cn }}</span>
+          <span class="pc-en">{{ curtain.en }}</span>
+          <i class="pc-line r"></i>
         </div>
       </div>
     </Transition>

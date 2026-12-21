@@ -282,7 +282,13 @@ store.on((msg) => {
       clearAiReturnTimer()
     }
     if (msg.event?.type === 'representative_decision') scheduleDecisionReturn(msg.event.tableNo)
-    if (msg.event?.type === 'round_continue') clearDecisionTimer()
+    if (
+      msg.event?.type === 'round_continue' ||
+      msg.event?.type === 'settlement_completed' ||
+      msg.event?.type === 'initial_case_opened'
+    ) {
+      clearDecisionTimer()
+    }
     if (msg.event?.type === 'screen_control_set') {
       scheduleScreenOff()
       // 开关变化用快照同步，保证大屏端光标与可点状态立刻跟着变
@@ -328,24 +334,55 @@ function fromScreen(req) {
   return String(req.headers['x-screen-source'] ?? '') === 'screen'
 }
 
-/* 决策页过渡：不成交结果展示 10 秒后自动回开箱页（期间可在大屏点击立即返回） */
+/* 决策页过渡：
+   - 成交：展示 5 秒后自动结算并跳转结算画面（无需后台再点确认）
+   - 不成交：展示 10 秒后自动回开箱页（期间可在大屏点击立即返回） */
 const DECISION_RETURN_MS = 10_000
+const DEAL_AUTO_SETTLE_MS = 5_000
 let decisionTimer = null
 function clearDecisionTimer() {
   if (decisionTimer) clearTimeout(decisionTimer)
   decisionTimer = null
 }
+function autoSettleDeal(tableNo) {
+  const s = store.state
+  const t = tableByNo(tableNo)
+  if (!t || t.stage === 'settled' || t.decision !== 'deal') return
+  const offer = lastOffer(t) ?? 0
+  const initial = t.cases.find((c) => c.no === t.initialNo)
+  const caseAmount = initial?.amount ?? 0
+  const calc = settle(t.decision, offer, caseAmount, s.leaderPool, s.config.leaderPoolCap)
+  const payload = {
+    decision: t.decision,
+    bankerOffer: offer,
+    initialNo: t.initialNo ?? 0,
+    caseAmount,
+    poolBefore: s.leaderPool,
+    ...calc
+  }
+  store.commit(
+    { type: 'settlement_completed', tableNo, settle: payload },
+    { actor: 'auto', detail: `成交确认展示 5 秒结束，自动结算员工 ${tableNo} 桌`, silent: true }
+  )
+}
 function scheduleDecisionReturn(tableNo) {
   clearDecisionTimer()
   const t0 = tableByNo(tableNo)
-  if (!t0 || t0.decision !== 'no_deal') return
+  if (!t0) return
+  if (t0.decision === 'deal') {
+    decisionTimer = setTimeout(() => {
+      decisionTimer = null
+      autoSettleDeal(tableNo)
+    }, DEAL_AUTO_SETTLE_MS)
+    return
+  }
+  if (t0.decision !== 'no_deal') return
   decisionTimer = setTimeout(() => {
     decisionTimer = null
     const s = store.state
     if (s.page !== 'decision') return
     const t = tableByNo(tableNo)
     if (!t || t.stage === 'settled') return
-    // 成交需等后台「确认结算」；继续开箱展示 10 秒后自动接着开下一箱
     if (t.decision !== 'no_deal') return
     const result = store.commit(
       { type: 'round_continue', tableNo },

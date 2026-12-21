@@ -1034,8 +1034,8 @@ export function applyEvent(state, event) {
       table.stage = 'decided'
       state.currentTableNo = table.no
       state.page = 'decision'
-      // 不成交决策结果展示 10 秒后自动回开箱页（期间可在大屏点击立即返回）
-      state.decisionReturnAt = table.decision === 'no_deal' ? at + 10000 : 0
+      // 不成交：展示 10 秒后自动回开箱（期间可点击立即返回）；成交：展示 5 秒后自动进入结算
+      state.decisionReturnAt = at + (table.decision === 'no_deal' ? 10000 : 5000)
       return { ok: true }
     }
     case 'initial_case_opened': {
