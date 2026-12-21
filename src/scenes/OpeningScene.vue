@@ -104,14 +104,17 @@ function triggerQuoteUnlock() {
     unlockTimer = null
   }, 5200)
 }
-// 开满前 3 箱（或页面以可报价状态载入）立即弹出解锁提示；开下一个箱子恢复次数时也会重新提示
-watch(
-  canCall,
-  (ready, prev) => {
-    if (ready && !prev) triggerQuoteUnlock()
-  },
-  { immediate: true }
-)
+// 仅首轮开满前 3 箱时弹出解锁提示；员工决策后返回开箱页不再重复提示
+watch(opened, (now, before) => {
+  if (
+    t.value.roundNo === 1 &&
+    now >= firstNeed.value &&
+    before < firstNeed.value &&
+    canCall.value
+  ) {
+    triggerQuoteUnlock()
+  }
+})
 
 onUnmounted(() => {
   timers.forEach(clearTimeout)
@@ -163,7 +166,7 @@ watch(
         </template>
         <template v-else>
           <span class="round-chip">已开 <b>{{ opened }}</b> / {{ totalOpenable }} 箱</span>
-          <span v-if="canCall" class="quote-ready-chip"><i></i>银行家可开始报价</span>
+          <span v-if="canCall && t.roundNo === 1" class="quote-ready-chip"><i></i>银行家可开始报价</span>
           <span v-if="showBankerAi" class="banker-ai-chip" :class="{ used: bankerAiLeft <= 0 }">
             <i></i>
             {{ bankerAiLeft > 0 ? `银行家 AI 剩余 ${bankerAiLeft} 次` : '银行家 AI 已用完' }}

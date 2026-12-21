@@ -76,12 +76,30 @@
   line-height: 1.45;
   letter-spacing: 0.1px;
   color: var(--ink-2);
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  display: block;
+  white-space: normal;
+  word-break: break-word;
 }
 .ai-hint[hidden] { display: none; }
+
+/* 展示 AI 结果时压缩整页，保证 AI 文字完整显示且「我要报价 / 提交报价」按钮留在屏幕内
+   （无论处于开箱页直接点 AI，还是叫停报价后点 AI） */
+body.bank .app[data-hint="1"] { padding-top: clamp(10px, 2vh, 22px); padding-bottom: clamp(8px, 1.8vh, 18px); }
+body.bank .app[data-hint="1"] .bcard { margin-top: 6px; padding: 8px 10px; }
+body.bank .app[data-hint="1"] .turn { margin-top: 6px; }
+body.bank .app[data-hint="1"] .spacer { flex: 0 1 8px; min-height: 4px; }
+body.bank .app[data-hint="1"] .amts { padding-top: 6px; }
+body.bank .app[data-hint="1"] .amts .sec-head { margin-bottom: 3px; }
+body.bank .app[data-hint="1"] .cell { height: clamp(24px, 3.2vh, 34px); }
+body.bank .app[data-hint="1"] .quote { padding-top: 6px; }
+body.bank .app[data-hint="1"] .qbox { padding-bottom: 2px; }
+body.bank .app[data-hint="1"] .qbox b { font-size: clamp(26px, 4.2vh, 40px); }
+body.bank .app[data-hint="1"] .ai-result { margin-top: 6px; padding: 5px 9px 6px; }
+body.bank .app[data-hint="1"] .ai-result .air-offer { font-size: 18px; }
+body.bank .app[data-hint="1"] .ai-result .air-reason { font-size: 10px; line-height: 1.42; }
+body.bank .app[data-hint="1"] .pad { margin-top: 6px; }
+body.bank .app[data-hint="1"] .pad .key { height: clamp(30px, 4.4vh, 40px); min-height: 0; }
+body.bank .app[data-hint="1"] .submit { margin-top: 6px; height: clamp(40px, 5.4vh, 52px); min-height: 0; }
 
 /* 叫停报价 + 已用 AI 时进一步压缩，保证倒计时、AI 文字、键盘与提交按钮都在一屏内 */
 body.bank .app[data-called="1"][data-hint="1"] .amts { padding-top: 6px; }
@@ -92,14 +110,16 @@ body.bank .app[data-called="1"][data-hint="1"] .qbox { padding-bottom: 2px; }
 body.bank .app[data-called="1"][data-hint="1"] .qbox b { font-size: clamp(26px, 4.2vh, 40px); }
 body.bank .app[data-called="1"][data-hint="1"] .ai-result { margin-top: 6px; }
 body.bank .app[data-called="1"][data-hint="1"] .pad { margin-top: 6px; gap: 5px; }
-body.bank .app[data-called="1"][data-hint="1"] .pad .key { height: clamp(34px, 4.7vh, 42px); }
+body.bank .app[data-called="1"][data-hint="1"] .pad .key { height: clamp(34px, 4.7vh, 42px); min-height: 0; }
 body.bank .app[data-called="1"][data-hint="1"] .submit { margin-top: 6px; }
 @media (max-height: 820px) {
   body.bank .app[data-called="1"] .cell { height: clamp(26px, 3.7vh, 36px); }
-  body.bank .app[data-called="1"] .pad .key { height: clamp(36px, 4.8vh, 44px); }
+  body.bank .app[data-called="1"] .pad .key { height: clamp(36px, 4.8vh, 44px); min-height: 0; }
+  body.bank .app[data-hint="1"] .cell { height: clamp(22px, 3.1vh, 28px); }
+  body.bank .app[data-hint="1"] .pad .key { height: clamp(30px, 4.3vh, 36px); min-height: 0; }
+  body.bank .app[data-hint="1"] .ai-result .air-reason { font-size: 9.5px; line-height: 1.38; }
   body.bank .app[data-called="1"][data-hint="1"] .cell { height: clamp(22px, 3.1vh, 26px); }
-  body.bank .app[data-called="1"][data-hint="1"] .pad .key { height: clamp(32px, 4.4vh, 38px); }
-  body.bank .app[data-called="1"][data-hint="1"] .ai-result .air-reason { -webkit-line-clamp: 2; }
+  body.bank .app[data-called="1"][data-hint="1"] .pad .key { height: clamp(30px, 4.2vh, 36px); min-height: 0; }
 }
 
 /* 叫停阶段压缩布局：让倒计时、剩余金额、键盘与提交按钮一屏放下 */

@@ -211,15 +211,14 @@ function bankerSignal() {
 }
 
 /** 广播事件：大屏/后台收原始事件，手机端收本桌快照，银行家只收刷新信号 */
-/** 大屏事件：隐藏银行家 AI 提示与暂停事件；仅在完整轮次后的开箱页附带剩余提示次数 */
+/** 大屏事件：隐藏银行家 AI 提示与暂停事件；仅完整轮次结束回到开箱页时才更新 AI 剩余次数 */
 function screenEvent(event) {
   if (event.type === 'banker_hint_used' || event.type === 'call_stop_pause') return null
   const s = store.state
-  const safeTypes = ['round_continue', 'case_opened', 'call_stop_cancel', 'show_page']
-  if (safeTypes.includes(event.type) && s.page === 'opening') {
+  if (event.type === 'round_continue' && s.page === 'opening') {
     const t = currentTable(s)
     if (t && t.stage === 'opening' && t.roundNo > 1) {
-      return { ...event, bankerAiLeft: Math.max(0, 1 - (t.aiHintCount ?? 0)) }
+      return { ...event, bankerAiLeft: t.bankerAiRevealLeft ?? 1 }
     }
   }
   return event

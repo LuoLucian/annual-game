@@ -235,6 +235,8 @@ export function createTable(config, no, seed) {
     /** 银行家 AI 提示：每桌 1 次，结果与次数随本桌重置 */
     aiHint: null,
     aiHintCount: 0,
+    /** 大屏可见的银行家 AI 剩余次数：只在完整轮次结束后刷新 */
+    bankerAiRevealLeft: 1,
     /** 本桌累计报价版本号（全局，含改价），用于版本校验与审计；每轮次数上限见 round.offerCount */
     offerSeq: 0,
     decision: null,
@@ -730,6 +732,7 @@ export function applyEvent(state, event) {
       table.aiOfferVersion = null
       table.aiHint = null
       table.aiHintCount = 0
+      table.bankerAiRevealLeft = 1
       table.offerSeq = 0
       state.aiReturnAt = 0
       state.currentTableNo = table.no
@@ -1046,6 +1049,8 @@ export function applyEvent(state, event) {
       // 拒绝成交后，未开下一个箱子前不刷新报价次数：把本轮已用次数结转到新报价片段，
       // 只有后续真正开箱（case_opened）后才重新获得完整 2 次报价机会。
       nextRound.offerCount = Math.min(config.offerLimit ?? 2, prevOfferUsed)
+      // 完整一轮结束后才更新大屏可见的银行家 AI 剩余次数
+      table.bankerAiRevealLeft = Math.max(0, 1 - (table.aiHintCount ?? 0))
       table.stage = 'opening'
       state.page = 'opening'
       state.decisionReturnAt = 0
@@ -1236,8 +1241,8 @@ export function publicSession(state) {
         callStopped: !!t.callStop?.active,
         callStopAt: t.callStop?.at ?? 0,
         quoteSec: state.config.quoteSec ?? 30,
-        /** 银行家 AI 提示剩余次数（仅次数，不含提示内容；大屏只在完整轮次后的开箱页展示） */
-        bankerAiLeft: Math.max(0, 1 - (t.aiHintCount ?? 0)),
+        /** 银行家 AI 提示剩余次数：只随完整轮次结束更新，大屏在回到开箱页时展示 */
+        bankerAiLeft: t.bankerAiRevealLeft ?? 1,
         roundOfferCount: currentRound(t).offerCount ?? 0,
         offerLimit: state.config.offerLimit ?? 2,
         offerLeft: offerLeft(t, state.config),

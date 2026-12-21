@@ -329,7 +329,7 @@ function renderAI(t) {
       : locked
         ? 'AI 提示已锁定'
         : 'AI 提示 · 本桌 1 次'
-  $('aiMeta').textContent = hintLoading ? '正在结合开出概率计算' : used ? '已使用' : locked ? '本轮已锁定' : '仅大屏展示'
+  $('aiMeta').textContent = hintLoading ? '正在结合开出概率计算' : used ? '已使用' : locked ? '本轮已锁定' : '仅本机可见'
 }
 
 function renderHintOut(t) {
@@ -359,7 +359,7 @@ function renderSheet(t) {
   const earlyNeed = t.earlyOpenAfter ?? S.earlyOpenAfter ?? 5
   const hint = t.aiHint
   $('sheetRules').innerHTML = `
-    <li><b>AI 提示</b>每桌 1 次，结合剩余均值、初始箱开出概率与预估接受率给出建议报价、参考区间和文字理由；叫停计时期间使用 AI 会停止 ${S.quoteSec ?? 30} 秒倒计时，结果在本机与大屏展示。</li>
+    <li><b>AI 提示</b>每桌 1 次，结合剩余均值、初始箱开出概率与预估接受率给出建议报价、参考区间和文字理由；叫停计时期间使用 AI 会停止 ${S.quoteSec ?? 30} 秒倒计时，结果仅在本机展示。</li>
     <li>每轮最多报价 <b>${t.offerLimit ?? S.offerLimit ?? 2}</b> 次（本轮已用 ${t.roundOfferCount ?? 0} 次、剩 ${t.offerLeft ?? 0} 次，含改价）；桌代表拒绝成交后未开新箱前不会刷新次数，<b>开下一个箱子后</b>重新获得完整 ${t.offerLimit ?? 2} 次。</li>
     <li>本次报价待决时可改价 <b>${t.maxRevisionsPerOffer ?? 1}</b> 次。</li>
     <li>开满前 <b>${firstNeed()}</b> 箱后可点「我要报价」叫停开箱；叫停后须在 <b>${S.quoteSec ?? 30} 秒</b>内报出价格，超时会自动恢复开箱，并消耗 <b>1 次</b>本轮报价次数。</li>

@@ -349,7 +349,6 @@ function waitingView(reason, desc) {
       </div>
       <div class="kv"><span>现在轮到</span><b>${current ? `员工 ${current} 桌` : '还没开始'}</b></div>
       ${t ? `<div class="kv"><span>本桌已加入</span><b>${t.joined ?? t.voteBase ?? 0} 人</b></div>` : ''}
-      <div class="kv"><span>银行家奖金池</span><b>${money(view?.leaderPool ?? 0)}</b></div>
     </section>
     <div class="spacer-s"></div>
     ${tiersCard()}`
