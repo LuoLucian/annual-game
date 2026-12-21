@@ -322,7 +322,8 @@
 .db-label { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .db-label .k { font-family: var(--f-serif); font-size: 16px; letter-spacing: 4px; color: var(--gold-200); line-height: 1; }
 .db-label .s { font-size: 11px; letter-spacing: 1px; color: var(--ink-3); line-height: 1; }
-.db-btns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.db-btns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.db-btns.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .dec-btn {
   appearance: none; cursor: pointer; border-radius: 10px; padding: 9px 8px;
   display: flex; flex-direction: column; align-items: center; gap: 4px;
@@ -1277,19 +1278,25 @@
 .so-card.offer .so-sub { color: rgba(206, 255, 238, .74); }
 .so-card.src-case .so-sub { color: rgba(255, 220, 223, .74); }
 /* 明确区分本桌获得的金额：获得方高亮，未获得方暗化（均为静态样式，无扫光/闪动） */
-.so-card.offer.won {
+.so-card.offer.won, .so-card.src-case.won {
   border-color: rgba(124, 240, 193, .88);
   box-shadow: 0 26px 76px rgba(0, 0, 0, .44), 0 0 70px rgba(46, 211, 154, .34), 0 0 0 2px rgba(124, 240, 193, .34), inset 0 1px 0 rgba(170, 255, 226, .3);
 }
-.so-card.offer.won .so-v { color: #d8fff2; text-shadow: 0 0 56px rgba(46, 211, 154, .58), 0 8px 22px rgba(0, 0, 0, .45); }
-.so-card.src-case.lost {
+.so-card.offer.won .so-v, .so-card.src-case.won .so-v { color: #d8fff2; text-shadow: 0 0 56px rgba(46, 211, 154, .58), 0 8px 22px rgba(0, 0, 0, .45); }
+.so-card.offer.won .so-k, .so-card.src-case.won .so-k { color: #8ff5d0; }
+.so-card.src-case.won { background: radial-gradient(120% 90% at 50% 0%, rgba(46, 211, 154, .26), transparent 62%), linear-gradient(160deg, rgba(10, 46, 37, .95), rgba(8, 22, 19, .98)); }
+.so-card.src-case.won .so-sub { color: rgba(206, 255, 238, .74); }
+.so-card.src-case.won .so-badge { color: #06210f; background: linear-gradient(120deg, #7cf0c1, #2ed39a); box-shadow: 0 4px 14px rgba(46, 211, 154, .28); }
+.so-card.offer.lost, .so-card.src-case.lost {
   opacity: .38; filter: grayscale(.55) brightness(.82);
   border-color: rgba(255, 128, 143, .24);
   background: linear-gradient(160deg, rgba(40, 12, 16, .92), rgba(16, 6, 8, .97));
   box-shadow: 0 20px 52px rgba(0, 0, 0, .34), inset 0 1px 0 rgba(255, 200, 204, .08);
 }
-.so-card.src-case.lost .so-v { text-shadow: none; }
+.so-card.offer.lost .so-v, .so-card.src-case.lost .so-v { text-shadow: none; }
+.so-card.offer.lost .so-top, .so-card.offer.lost .so-sub,
 .so-card.src-case.lost .so-top, .so-card.src-case.lost .so-sub { opacity: .78; }
+.so-card.offer.lost .so-badge, .so-card.src-case.lost .so-badge { color: #f3d6d9; background: rgba(255, 255, 255, .08); box-shadow: none; }
 .so-badge.win { box-shadow: 0 4px 18px rgba(46, 211, 154, .4), 0 0 0 1px rgba(255, 255, 255, .28) inset; }
 .settle-single { position: relative; overflow: hidden; }
 .settle-single.won {

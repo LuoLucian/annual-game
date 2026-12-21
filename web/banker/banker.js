@@ -201,25 +201,46 @@ function bankerSettleHtml(t) {
     reason = `最后报价 ¥${fmtYuan(s.bankerOffer)} 高于初始箱 ¥${fmtYuan(s.caseAmount)}，差额计入奖金池`
   }
   const clampNote = s.clamp === 'bottom' ? '（奖金池已触底）' : s.clamp === 'top' ? '（奖金池已封顶）' : ''
-  const particles = Array.from({ length: 12 }, (_, i) => {
-    const left = Math.round((i * 8.1 + (i % 3) * 3.4) % 100)
-    const delay = ((i * 0.41) % 3.2).toFixed(2)
-    const size = (0.82 + (i % 4) * 0.15).toFixed(2)
-    const sym = dir === 'even' ? '•' : '¥'
-    return `<i class="bks-p" style="left:${left}%;animation-delay:-${delay}s;font-size:calc(var(--fs-body) * ${size})">${sym}</i>`
+  // 缓慢漂浮的柔光粒子（赚钱向上、亏钱向下），替代旧版满屏 ¥ 雨
+  const particles = Array.from({ length: 9 }, (_, i) => {
+    const left = Math.round((i * 11.3 + (i % 3) * 4.7 + 5) % 90)
+    const delay = ((i * 0.53) % 4.2).toFixed(2)
+    const dur = (4.6 + (i % 4) * 0.85).toFixed(2)
+    const sz = (4 + (i % 3) * 2).toFixed(0)
+    return `<i class="bks-p" style="left:${left}%;width:${sz}px;height:${sz}px;animation-delay:-${delay}s;animation-duration:${dur}s"></i>`
   }).join('')
+  const arrow =
+    dir === 'gain'
+      ? '<path d="M5 16l5-5 3.6 3.6L19 9"/><path d="M14 9h5v5"/>'
+      : dir === 'loss'
+        ? '<path d="M5 8l5 5 3.6-3.6L19 15"/><path d="M14 15h5v-5"/>'
+        : '<path d="M6 9.5h12M6 14.5h12"/>'
+  const chart =
+    dir === 'loss'
+      ? { line: 'M0 14 C26 16 40 19 64 22 S106 28 132 37 S176 43 202 50 L240 56', area: 'M0 14 C26 16 40 19 64 22 S106 28 132 37 S176 43 202 50 L240 56 L240 64 L0 64 Z' }
+      : dir === 'gain'
+        ? { line: 'M0 50 C26 48 40 45 64 42 S106 36 132 27 S176 24 202 15 L240 8', area: 'M0 50 C26 48 40 45 64 42 S106 36 132 27 S176 24 202 15 L240 8 L240 64 L0 64 Z' }
+        : { line: 'M0 33 C40 29 80 37 120 32 S200 29 240 32', area: 'M0 33 C40 29 80 37 120 32 S200 29 240 32 L240 64 L0 64 Z' }
   return `
     <div class="bks ${dir}">
-      <div class="bks-glow" aria-hidden="true"></div>
-      <div class="bks-ring" aria-hidden="true"></div>
-      <div class="bks-ring r2" aria-hidden="true"></div>
-      <div class="bks-rain" aria-hidden="true">${particles}</div>
+      <div class="bks-aurora" aria-hidden="true"></div>
+      <div class="bks-particles" aria-hidden="true">${particles}</div>
       <div class="bks-body">
         <p class="bks-kicker">员工 ${String(t.no).padStart(2, '0')} 桌 · 本桌结算</p>
-        <div class="bks-badge" aria-hidden="true">${dir === 'gain' ? '▲' : dir === 'loss' ? '▼' : '＝'}</div>
+        <div class="bks-emblem" aria-hidden="true">
+          <span class="bks-emblem-ring"></span>
+          <span class="bks-emblem-core"><svg viewBox="0 0 24 24">${arrow}</svg></span>
+        </div>
         <p class="bks-title">${title}</p>
         <div class="bks-delta">${delta === 0 ? '±¥0' : signed(delta)}</div>
         <p class="bks-verdict">${verdict}</p>
+        <div class="bks-chart ${dir}" aria-hidden="true">
+          <svg viewBox="0 0 240 64" preserveAspectRatio="none">
+            <path class="bks-area" d="${chart.area}"/>
+            <path class="bks-line" d="${chart.line}" pathLength="100"/>
+          </svg>
+          <span class="bks-dot"></span>
+        </div>
         <p class="bks-pool">奖金池 ¥${fmtYuan(s.poolBefore)} <span>→</span> <b>¥${fmtYuan(s.poolAfter ?? s.poolBefore)}</b></p>
         <ul class="bks-rows">
           <li><span>结算方式</span><b>${decisionText}</b></li>

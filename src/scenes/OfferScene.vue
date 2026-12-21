@@ -59,12 +59,18 @@ const showDecision = computed(
   () => screenControlOn.value && t.value.stage === 'offered' && round.value.offer != null
 )
 const decisionReady = computed(() => showDecision.value && !screenBusy.value)
+/** 累计开满 earlyOpenAfter 箱后才开放「不成交 · 打开初始箱」 */
+const earlyNeed = computed(() => Math.max(1, Number(session.config.earlyOpenAfter ?? 5)))
+const earlyOpened = computed(
+  () => t.value.cases.filter((c) => c.status === 'opened' && c.no !== t.value.initialNo).length
+)
+const earlyOpenReady = computed(() => earlyOpened.value >= earlyNeed.value)
 function decide(decision: 'deal' | 'no_deal') {
   if (!decisionReady.value) return
   requestScreenAction(decision)
 }
 function openInitial() {
-  if (!decisionReady.value) return
+  if (!decisionReady.value || !earlyOpenReady.value) return
   requestScreenAction('open_initial')
 }
 const dealPct = computed(() => (voted.value ? Math.round((dealCount.value / voted.value) * 100) : 0))
@@ -175,7 +181,7 @@ watch(voted, (n, p) => {
             <span class="k">桌 代 表 决 策</span>
             <span class="s">点击后需再确认一次</span>
           </div>
-          <div class="db-btns">
+          <div class="db-btns" :class="earlyOpenReady ? 'three' : 'two'">
             <button
               class="dec-btn deal"
               type="button"
@@ -197,6 +203,7 @@ watch(voted, (n, p) => {
               <span class="s">拒绝报价 · 回去继续开箱</span>
             </button>
             <button
+              v-if="earlyOpenReady"
               class="dec-btn open-init"
               type="button"
               data-screen-hit="1"

@@ -13,7 +13,22 @@ const st = computed(() => t.value.settle)
 const isDeal = computed(() => st.value?.decision === 'deal')
 const early = computed(() => !!st.value?.earlyOpen)
 const autoFinal = computed(() => !!st.value?.autoFinal)
+const hasOffer = computed(() => (st.value?.bankerOffer ?? 0) > 0)
+/** 不成交打开初始箱且存在银行家报价时，与成交使用同一套双卡对比结算布局 */
+const useFaceoff = computed(() => isDeal.value || (early.value && hasOffer.value))
 const diff = computed(() => st.value?.employeeDiff ?? 0)
+/** 双卡对比差值：始终为「本桌获得 − 未获得」 */
+const faceDiff = computed(() =>
+  isDeal.value ? diff.value : (st.value?.caseAmount ?? 0) - (st.value?.bankerOffer ?? 0)
+)
+const faceClass = computed(() => (faceDiff.value > 0 ? 'pos' : faceDiff.value < 0 ? 'neg' : 'zero'))
+const faceSummary = computed(() => {
+  const d = faceDiff.value
+  if (isDeal.value) return diffSummary.value
+  if (d > 0) return `初始箱金额比银行家报价高 ¥${fmtAmount(d)} · 本桌按初始箱金额拿奖金`
+  if (d < 0) return `初始箱金额比银行家报价低 ¥${fmtAmount(-d)} · 差额计入银行家奖金池`
+  return '初始箱金额与银行家报价持平 · 本桌按初始箱金额拿奖金'
+})
 const nextTable = computed(() => session.tables.find((x) => x.no === t.value.no + 1))
 /** 下一桌待开始的员工桌：本桌结算后一键开启 */
 const nextWaiting = computed(
@@ -32,12 +47,19 @@ function backStandby() {
 const prizeTotal = computed(() =>
   session.tables.reduce((sum, x) => sum + (x.settle?.employeePrize ?? 0), 0)
 )
-const diffClass = computed(() => (diff.value > 0 ? 'pos' : diff.value < 0 ? 'neg' : 'zero'))
 const modeClass = computed(() =>
   isDeal.value ? 'deal' : early.value || autoFinal.value ? 'early' : 'nodeal'
 )
 const modeLabel = computed(() =>
-  early.value ? '已提前开箱' : autoFinal.value ? '11 箱开满 · 自动终局' : isDeal.value ? '已成交' : '继续开箱'
+  early.value
+    ? hasOffer.value
+      ? '不成交 · 已打开初始箱'
+      : '已提前开箱'
+    : autoFinal.value
+      ? '11 箱开满 · 自动终局'
+      : isDeal.value
+        ? '已成交'
+        : '继续开箱'
 )
 const diffSummary = computed(() => {
   const d = diff.value
@@ -132,7 +154,7 @@ onUnmounted(clearIntroTimers)
           <div class="si-amount"><span class="cur">¥</span>{{ fmtAmount(st.caseAmount) }}</div>
         </div>
         <div class="si-sub">
-          {{ introPhase === 'charge' ? '正在开启本桌所选初始箱…' : isDeal ? '初始箱金额已揭晓 · 即将进入对比' : '初始箱金额已揭晓 · 即将公布本桌奖金' }}
+          {{ introPhase === 'charge' ? '正在开启本桌所选初始箱…' : useFaceoff ? '初始箱金额已揭晓 · 即将进入对比' : '初始箱金额已揭晓 · 即将公布本桌奖金' }}
         </div>
         <button class="si-skip" type="button" data-screen-hit="1" @click="skipIntro">跳过动画</button>
       </div>
@@ -153,37 +175,43 @@ onUnmounted(clearIntroTimers)
         <b>¥{{ fmtAmount(st.employeePrize) }}</b>
       </div>
 
-      <!-- 成交：成交金额 vs 初始箱金额，强对比大数字 -->
-      <div v-if="isDeal" class="settle-faceoff">
-        <div class="so-card offer won">
+      <!-- 成交 / 不成交打开初始箱：同一套双卡对比布局，只是获得方不同 -->
+      <div v-if="useFaceoff" class="settle-faceoff">
+        <div class="so-card offer" :class="isDeal ? 'won' : 'lost'">
           <div class="so-top">
-            <span class="so-k">本桌获得 · 成交金额</span>
-            <span class="so-badge win">✓ 银行家报价</span>
+            <span class="so-k">{{ isDeal ? '本桌获得 · 成交金额' : '银行家报价' }}</span>
+            <span class="so-badge" :class="{ win: isDeal }">{{ isDeal ? '✓ 银行家报价' : '✕ 未获得 · 未领取' }}</span>
           </div>
           <div class="so-v"><span class="cur">¥</span>{{ fmtAmount(st.bankerOffer) }}</div>
-          <div class="so-sub">本桌选择成交，按银行家报价发放奖金；成交金额归整桌所有，由本桌全体员工共同分配</div>
+          <div class="so-sub">
+            <template v-if="isDeal">本桌选择成交，按银行家报价发放奖金；成交金额归整桌所有，由本桌全体员工共同分配</template>
+            <template v-else>本桌选择不成交并打开初始箱，银行家报价仅用于对照，不作为奖金发放</template>
+          </div>
         </div>
 
         <div class="so-mid">
           <span class="so-vs">VS</span>
-          <div class="so-diff-box" :class="diffClass">
-            <span>成交 − 初始箱</span>
-            <b>{{ fmtSignedMoney(diff) }}</b>
+          <div class="so-diff-box" :class="faceClass">
+            <span>{{ isDeal ? '成交 − 初始箱' : '初始箱 − 银行家报价' }}</span>
+            <b>{{ fmtSignedMoney(faceDiff) }}</b>
           </div>
-          <span class="so-diff-note" :class="diffClass">{{ diffSummary }}</span>
+          <span class="so-diff-note" :class="faceClass">{{ faceSummary }}</span>
         </div>
 
-        <div class="so-card src-case lost">
+        <div class="so-card src-case" :class="isDeal ? 'lost' : 'won'">
           <div class="so-top">
-            <span class="so-k">初始箱金额</span>
-            <span class="so-badge">✕ 未获得 · 未领取</span>
+            <span class="so-k">{{ isDeal ? '初始箱金额' : '本桌获得 · 初始箱金额' }}</span>
+            <span class="so-badge" :class="{ win: !isDeal }">{{ isDeal ? '✕ 未获得 · 未领取' : '✓ 初始箱金额' }}</span>
           </div>
           <div class="so-v"><span class="cur">¥</span>{{ fmtAmount(st.caseAmount) }}</div>
-          <div class="so-sub">#{{ pad2(st.initialNo) }} 初始箱里装的钱；本桌选择成交后仅用于对照，不作为奖金发放</div>
+          <div class="so-sub">
+            <template v-if="isDeal">#{{ pad2(st.initialNo) }} 初始箱里装的钱；本桌选择成交后仅用于对照，不作为奖金发放</template>
+            <template v-else>#{{ pad2(st.initialNo) }} 初始箱里装的钱；本桌选择不成交并打开初始箱，按箱内金额发放奖金，由整桌员工共同分配</template>
+          </div>
         </div>
       </div>
 
-      <!-- 未成交 / 提前开箱 / 自动终局：单张大金额卡，清晰直接 -->
+      <!-- 无报价时提前开箱 / 自动终局 / 继续开箱：单张大金额卡，清晰直接 -->
       <div v-else class="settle-single won" :class="modeClass">
         <div class="ss-tag">
           {{ early ? '✓ 提前开箱' : autoFinal ? '✓ 11 箱开满 · 自动终局' : '✕ 继续开箱' }}
@@ -204,8 +232,8 @@ onUnmounted(clearIntroTimers)
         </div>
       </div>
 
-      <!-- 未成交/开初始箱：与银行家最后一次报价比较 -->
-      <div v-if="!isDeal && (st.bankerOffer ?? 0) > 0" class="settle-lastoffer">
+      <!-- 未成交继续开箱（非提前开箱）：与银行家最后一次报价比较 -->
+      <div v-if="!isDeal && !early && hasOffer" class="settle-lastoffer">
         <div class="slo-pair">
           <div class="slo-item offer lost">
             <span>银行家最后一次报价（未获得）</span><b>¥{{ fmtAmount(st.bankerOffer) }}</b>
