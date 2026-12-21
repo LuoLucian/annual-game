@@ -27,7 +27,6 @@ import {
   openedCount,
   publicSession,
   screenControlActive,
-  screenIdleMs,
   settle,
   tableView,
   tierStates
@@ -317,7 +316,7 @@ store.on((msg) => {
   }
 })
 
-/* 大屏操作模式：开启后按空闲阈值自动关闭（PRD v3.4） */
+/* 大屏操作模式不再因空闲自动关闭：只要后台没有手动关闭，大屏光标与选箱/开箱操作始终保持可用 */
 let screenOffTimer = null
 function clearScreenOffTimer() {
   if (screenOffTimer) clearTimeout(screenOffTimer)
@@ -325,29 +324,18 @@ function clearScreenOffTimer() {
 }
 function scheduleScreenOff() {
   clearScreenOffTimer()
-  const s = store.state
-  if (!s.config.screenControl || !s.screenControlExpiresAt) return
-  const delay = Math.max(0, Number(s.screenControlExpiresAt) - Date.now())
-  screenOffTimer = setTimeout(() => {
-    screenOffTimer = null
-    if (!store.state.config.screenControl) return
-    const min = store.state.config.screenIdleMin ?? 10
-    store.commit(
-      { type: 'screen_control_set', enabled: false },
-      { actor: 'auto', detail: `大屏操作模式 ${min} 分钟无操作，已自动关闭` }
-    )
-  }, delay + 50)
 }
 
-/* 启动恢复：默认开启的大屏操作模式重新计时。
-   旧版本重启会强制复位为关闭，导致「开机后点箱子没反应」；现在只把空闲计时重置，
-   开关状态保留，超时后仍由 scheduleScreenOff 自动关闭。 */
-if (store.state.config.screenControl) {
-  const at = Date.now()
-  store.state.screenControlAt = at
-  store.state.screenControlExpiresAt = at + screenIdleMs(store.state.config)
+/* 修复旧版本遗留状态：自动关闭后又被导航动作续期，出现 config 关闭但到期时间仍在未来 */
+if (
+  store.state.config.screenControl === false &&
+  Number(store.state.screenControlExpiresAt ?? 0) > Date.now()
+) {
+  store.commit(
+    { type: 'screen_control_set', enabled: true },
+    { actor: 'system', detail: '恢复旧版本异常关闭的大屏操作模式' }
+  )
 }
-scheduleScreenOff()
 
 /** 大屏发起的请求带此标识：报价/决策/结算等写接口一律拒绝（PRD v3.4） */
 function fromScreen(req) {
@@ -1224,12 +1212,9 @@ const server = http.createServer(async (req, res) => {
       if (action !== 'start_table' && action !== 'standby' && table.no !== store.state.currentTableNo) {
         return fail(res, 409, '当前不是本桌挑战')
       }
-      // 每次有效操作刷新空闲计时（不写事件、不写审计，仅续期）
+      // 记录最近操作时间（不写事件、不写审计；大屏操作模式不再自动关闭）
       const touch = () => {
-        const now = Date.now()
-        store.state.screenControlAt = now
-        store.state.screenControlExpiresAt = now + screenIdleMs(store.state.config)
-        scheduleScreenOff()
+        store.state.screenControlAt = Date.now()
       }
 
       if (action === 'select') {
@@ -1470,7 +1455,7 @@ const server = http.createServer(async (req, res) => {
           {
             actor: 'admin',
             detail: enabled
-              ? `开启大屏操作模式（仅选箱/开箱/使用 AI，${store.state.config.screenIdleMin ?? 10} 分钟无操作自动关闭）`
+              ? '开启大屏操作模式（仅选箱/开箱/使用 AI，保持开启直到后台手动关闭）'
               : '关闭大屏操作模式'
           }
         )

@@ -101,10 +101,9 @@ function renderScreenMode() {
   const btn = $('screenModeBtn')
   btn.textContent = on ? '关闭大屏操作模式' : '开启大屏操作模式'
   btn.classList.toggle('gold', on)
-  const min = Math.max(0, Math.ceil((sc.leftMs ?? 0) / 60000))
   $('screenModeHint').textContent = on
-    ? `已开启 · 仅选箱 / 开箱 / AI，均两次点击确认 · ${min} 分钟无操作自动关闭`
-    : `当前关闭 · 大屏恢复系统光标，所有操作走后台按钮`
+    ? '已开启 · 仅选箱 / 开箱 / AI，均两次点击确认 · 保持开启直到手动关闭'
+    : '当前关闭 · 大屏恢复系统光标，所有操作走后台按钮'
 }
 
 function renderLinks() {
@@ -295,7 +294,7 @@ function renderConfigSummary() {
       <tr><th>开箱节奏</th><td>开局连开 3 箱，之后每开 1 箱</td><th>投票人数</th><td>不设上限 · 按实时扫码去重人数</td></tr>
       <tr><th>初始银行家奖金池</th><td>${money(c.leaderInitialPool)}</td><th>每桌 AI</th><td>${c.aiPerTable} 次</td></tr>
       <tr><th>每轮报价上限</th><td>${c.offerLimit ?? 2} 次</td><th>每次报价可改价</th><td>${c.maxRevisionsPerOffer ?? 1} 次</td></tr>
-      <tr><th>同一报价重开投票</th><td>${c.reopenPerVersion ?? 1} 次 / 版本</td><th>大屏操作空闲关闭</th><td>${c.screenIdleMin ?? 10} 分钟</td></tr>
+      <tr><th>同一报价重开投票</th><td>${c.reopenPerVersion ?? 1} 次 / 版本</td><th>大屏操作模式</th><td>默认开启，后台可手动关闭</td></tr>
       <tr><th>AI 分析时长</th><td>${c.aiRevealSec ?? 5} 秒后揭晓结论</td><th>AI 结论停留</th><td>${c.aiReturnSec ?? 15} 秒后自动回主大屏</td></tr>
       <tr><th>提前开箱阈值</th><td>累计开满 ${c.earlyOpenAfter ?? 5} 箱</td><td colspan="2"></td></tr>
       <tr><th>12 箱金额档位</th><td colspan="3">${c.caseAmounts.map((a) => fmtYuan(a.amount)).join(' / ')}<br /><span class="muted">档位集合，洗牌分配后不显示箱号对应金额</span></td></tr>
@@ -310,7 +309,6 @@ function fillConfigForm() {
   $('cfgOfferLimit').value = c.offerLimit ?? 2
   $('cfgMaxRev').value = c.maxRevisionsPerOffer ?? 1
   $('cfgReopen').value = c.reopenPerVersion ?? 1
-  $('cfgScreenIdle').value = c.screenIdleMin ?? 10
   $('cfgAiReveal').value = c.aiRevealSec ?? 5
   $('cfgAiReturn').value = c.aiReturnSec ?? 15
   $('cfgPool').value = c.leaderInitialPool / 100
@@ -594,7 +592,7 @@ const handlers = {
   },
   async screenMode() {
     const on = !!S.session.screenControl?.enabled
-    if (!on && !confirm('开启大屏操作模式？\n只允许「选箱 / 开箱 / 使用 AI」，均需两次点击确认；10 分钟无操作自动关闭，报价、决策、结算等仍需后台操作。')) return
+    if (!on && !confirm('开启大屏操作模式？\n只允许「选箱 / 开箱 / 使用 AI」，均需两次点击确认；保持开启直到后台手动关闭，报价、决策、结算等仍需后台操作。')) return
     await act('/api/admin/screen-mode', { enabled: !on }, on ? '已关闭大屏操作模式' : '已开启大屏操作模式')
   },
   async undo() {
@@ -702,7 +700,6 @@ $('configForm').addEventListener('submit', async (e) => {
     offerLimit: Number($('cfgOfferLimit').value),
     maxRevisionsPerOffer: Number($('cfgMaxRev').value),
     reopenPerVersion: Number($('cfgReopen').value),
-    screenIdleMin: Number($('cfgScreenIdle').value),
     aiRevealSec: Number($('cfgAiReveal').value),
     aiReturnSec: Number($('cfgAiReturn').value),
     leaderPoolCap: $('cfgCap').value === '' ? null : Number($('cfgCap').value),

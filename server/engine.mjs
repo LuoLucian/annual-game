@@ -65,10 +65,9 @@ export function screenIdleMs(config) {
   return Math.max(1, Number.isFinite(min) ? min : DEFAULT_CONFIG.screenIdleMin) * 60_000
 }
 
-/** 大屏操作模式当前是否生效（开关打开且未超时） */
-export function screenControlActive(state, now = Date.now()) {
-  if (!state?.config?.screenControl) return false
-  return now < Number(state.screenControlExpiresAt ?? 0)
+/** 大屏操作模式是否生效：由后台开关决定，不再因空闲自动关闭 */
+export function screenControlActive(state) {
+  return !!state?.config?.screenControl
 }
 
 /** 可开局箱子总数 = 12 档 − 1 个初始箱 = 11 */
@@ -267,9 +266,9 @@ export function createSession(patch = {}, seed = Date.now(), meta = {}) {
     online: true,
     aiReturnAt: 0,
     aiReturnTo: 'offer',
-    /** 大屏操作模式最近一次操作时间与到期时间（默认开启，按空闲阈值自动关闭） */
+    /** 大屏操作模式最近一次操作时间（默认开启，保持开启直到后台手动关闭） */
     screenControlAt: config.screenControl ? now : 0,
-    screenControlExpiresAt: config.screenControl ? now + screenIdleMs(config) : 0,
+    screenControlExpiresAt: 0,
     createdAt: now,
     updatedAt: now
   }
@@ -615,11 +614,11 @@ export function applyEvent(state, event) {
   }
 
   if (event.type === 'screen_control_set') {
-    // 大屏操作模式：只能由后台开关；开启后计时，超时由服务端自动关闭
+    // 大屏操作模式：只能由后台手动开关，开启后一直保持，不再按空闲自动关闭
     const enabled = !!event.enabled
     config.screenControl = enabled
     state.screenControlAt = enabled ? at : 0
-    state.screenControlExpiresAt = enabled ? at + screenIdleMs(config) : 0
+    state.screenControlExpiresAt = 0
     state.updatedAt = at
     return { ok: true }
   }
@@ -1308,13 +1307,13 @@ export function adminSession(state) {
       reopenPerVersion: c.reopenPerVersion ?? 1,
       quoteSec: c.quoteSec ?? 30
     },
-    /** 大屏操作模式（v1.2.4）：默认开启，后台可关，空闲阈值到期自动关闭 */
+    /** 大屏操作模式：默认开启，保持开启直到后台手动关闭 */
     screenControl: {
       enabled: screenControlActive(state),
       idleMin: c.screenIdleMin ?? 10,
       lastAt: state.screenControlAt ?? 0,
-      expiresAt: state.screenControlExpiresAt ?? 0,
-      leftMs: Math.max(0, (state.screenControlExpiresAt ?? 0) - Date.now())
+      expiresAt: 0,
+      leftMs: 0
     },
     tables: state.tables.map((t) => ({
       no: t.no,
