@@ -128,6 +128,14 @@ export function offerLeft(table: TableState, config: SessionConfig): number {
   return Math.max(0, (config.offerLimit ?? 2) - used)
 }
 
+/** 同步大屏扁平字段：快照初始化后，事件流也要让报价次数 / 叫停计时保持实时 */
+function syncRoundQuota(table: TableState, config: SessionConfig): void {
+  const r = currentRound(table)
+  table.roundOfferCount = r?.offerCount ?? r?.offerHistory?.length ?? 0
+  table.offerLimit = config.offerLimit ?? 2
+  table.offerLeft = Math.max(0, table.offerLimit - table.roundOfferCount)
+}
+
 /** 已开箱数（不含初始箱） */
 export function openedCount(table: TableState): number {
   return table.cases.filter((c) => c.status === 'opened').length
@@ -272,6 +280,9 @@ export function applyEvent(state: SessionState, event: GameEvent): void {
       table.aiStartedAt = null
       table.aiOfferVersion = null
       table.offerSeq = 0
+      table.callStopPaused = false
+      table.callStopDeadlineAt = 0
+      syncRoundQuota(table, config)
       state.aiReturnAt = 0
       state.currentTableNo = table.no
       state.page = 'opening'
@@ -287,6 +298,9 @@ export function applyEvent(state: SessionState, event: GameEvent): void {
       if (!r.openedNos.includes(target.no)) r.openedNos.push(target.no)
       // 开下一个箱子后重新获得完整报价次数
       if (r.offer == null) r.offerCount = 0
+      table.callStopPaused = false
+      table.callStopDeadlineAt = 0
+      syncRoundQuota(table, config)
       table.stage = 'opening'
       state.currentTableNo = table.no
       state.page = 'opening'
@@ -328,6 +342,8 @@ export function applyEvent(state: SessionState, event: GameEvent): void {
       if (table.stage === 'settled' || table.stage === 'offered' || table.stage === 'decided') return
       if (table.stage !== 'opening') return
       table.stage = 'called'
+      table.callStopPaused = false
+      if (event.deadlineAt !== undefined) table.callStopDeadlineAt = Number(event.deadlineAt) || 0
       state.currentTableNo = table.no
       break
     }
@@ -340,6 +356,9 @@ export function applyEvent(state: SessionState, event: GameEvent): void {
         const limit = config.offerLimit ?? 2
         r.offerCount = Math.min(limit, used + 1)
       }
+      table.callStopPaused = false
+      table.callStopDeadlineAt = 0
+      syncRoundQuota(table, config)
       table.stage = 'opening'
       state.currentTableNo = table.no
       state.page = 'opening'
@@ -379,6 +398,9 @@ export function applyEvent(state: SessionState, event: GameEvent): void {
       r.openedAt = at
       r.offerHistory ??= []
       r.offerHistory.push({ version: r.offerVersion, offer: event.offer, at, revision: r.offerRevisions })
+      table.callStopPaused = false
+      table.callStopDeadlineAt = 0
+      syncRoundQuota(table, config)
       table.stage = 'offered'
       state.currentTableNo = table.no
       state.page = 'offer'
@@ -436,6 +458,9 @@ export function applyEvent(state: SessionState, event: GameEvent): void {
       const nextRound = ensureRound(table, table.roundNo, config)
       // 拒绝成交后未开新箱前结转已用报价次数，开箱后才刷新为完整 2 次
       nextRound.offerCount = Math.min(config.offerLimit ?? 2, prevUsed)
+      table.callStopPaused = false
+      table.callStopDeadlineAt = 0
+      syncRoundQuota(table, config)
       table.stage = 'opening'
       state.page = 'opening'
       break

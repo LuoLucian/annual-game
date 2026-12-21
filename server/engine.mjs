@@ -806,6 +806,7 @@ export function applyEvent(state, event) {
       table.aiHintCount = 1
       table.aiHint = {
         ...event.hint,
+        roundNo: table.roundNo,
         offerVersion: currentRound(table).offerVersion ?? null,
         createdAt: at
       }
@@ -1224,7 +1225,8 @@ export function publicSession(state) {
       idleMin: state.config.screenIdleMin ?? 10
     },
     tables: state.tables.map((t) => {
-      const { devices, voters, ...pub } = t
+      // 大屏不下发银行家 AI 提示（aiHint / aiHintCount），避免暴露银行家使用 AI
+      const { devices, voters, aiHint, aiHintCount, ...pub } = t
       return {
         ...pub,
         voteBase: voteBase(t),
@@ -1233,9 +1235,14 @@ export function publicSession(state) {
         openTotal: openableTotal(state.config),
         callStopped: !!t.callStop?.active,
         callStopAt: t.callStop?.at ?? 0,
+        quoteSec: state.config.quoteSec ?? 30,
+        roundOfferCount: currentRound(t).offerCount ?? 0,
+        offerLimit: state.config.offerLimit ?? 2,
+        offerLeft: offerLeft(t, state.config),
         rounds: t.rounds.map((r) => ({
           no: r.no,
           offer: r.offer,
+          offerCount: r.offerCount ?? r.offerHistory?.length ?? 0,
           offerVersion: r.offerVersion,
           offerRevisions: r.offerRevisions,
           offerStatus: r.offerStatus ?? null,

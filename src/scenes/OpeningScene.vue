@@ -2,7 +2,7 @@
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { session } from '../store'
 import { fmtAmount, pad2 } from '../core/money'
-import { firstOfferNeed, remainingCases } from '../core/match'
+import { currentRound, firstOfferNeed, remainingCases } from '../core/match'
 import { earlyOpenReady, openedCount } from '../core/tiers'
 import { requestScreenAction, screenBusy, screenControlOn } from '../core/actions'
 import CaseBox from '../components/CaseBox.vue'
@@ -67,12 +67,19 @@ function playOpen(no: number) {
   )
 }
 
+const offerLimit = computed(() => session.config.offerLimit ?? 2)
+const offerUsed = computed(() => {
+  const r = currentRound(t.value)
+  return r?.offerCount ?? t.value.roundOfferCount ?? 0
+})
+const offerLeftNow = computed(() => Math.max(0, offerLimit.value - offerUsed.value))
+const quoteSec = computed(() => session.config.quoteSec ?? 30)
 const canCall = computed(
   () =>
     !settled.value &&
     t.value.stage === 'opening' &&
     opened.value >= firstNeed.value &&
-    (t.value.offerLeft ?? 0) > 0
+    offerLeftNow.value > 0
 )
 const showQuoteUnlock = ref(false)
 let unlockTimer: ReturnType<typeof setTimeout> | null = null
@@ -82,11 +89,16 @@ function triggerQuoteUnlock() {
   unlockTimer = setTimeout(() => {
     showQuoteUnlock.value = false
     unlockTimer = null
-  }, 4200)
+  }, 5200)
 }
-watch(opened, (now, before) => {
-  if (now >= firstNeed.value && before < firstNeed.value && canCall.value) triggerQuoteUnlock()
-})
+// 开满前 3 箱（或页面以可报价状态载入）立即弹出解锁提示；开下一个箱子恢复次数时也会重新提示
+watch(
+  canCall,
+  (ready, prev) => {
+    if (ready && !prev) triggerQuoteUnlock()
+  },
+  { immediate: true }
+)
 
 onUnmounted(() => {
   timers.forEach(clearTimeout)
@@ -226,7 +238,7 @@ watch(
             class="hint"
             style="font-size: 14px; color: var(--ink-3); line-height: 1.7; margin-top: 12px"
           >
-            {{ settled ? '本桌已结算，不再接受报价与开箱。' : called ? '银行家已叫停开箱，正在填写报价，请全场稍候。' : opened < firstNeed ? `开满前 ${firstNeed} 箱后银行家可叫停报价（还差 ${firstNeed - opened} 箱），开箱可继续进行。` : `前 ${firstNeed} 箱已开满，银行家可随时叫停报价，开箱可继续进行（本轮还剩 ${Math.max(0, (session.config.offerLimit ?? 2) - (t.roundOfferCount ?? 0))} 次报价机会）。` }}
+            {{ settled ? '本桌已结算，不再接受报价与开箱。' : called ? '银行家已叫停开箱，正在填写报价，请全场稍候。' : opened < firstNeed ? `开满前 ${firstNeed} 箱后银行家可叫停报价（还差 ${firstNeed - opened} 箱），开箱可继续进行。` : `前 ${firstNeed} 箱已开满，银行家可随时叫停报价，开箱可继续进行（本轮还剩 ${offerLeftNow} 次报价机会）。` }}
           </p>
         </div>
         <div class="rail-card" style="flex: 1">
@@ -278,7 +290,7 @@ watch(
         <div class="ci-card">
           <span class="ci-tag">银 行 家 叫 停</span>
           <div class="ci-title">正在报价</div>
-          <p class="ci-sub">开箱已暂停 · 银行家须在 {{ session.config.quoteSec ?? 15 }} 秒内报出价格</p>
+          <p class="ci-sub">开箱已暂停 · 银行家须在 {{ quoteSec }} 秒内报出价格</p>
         </div>
       </div>
     </Transition>

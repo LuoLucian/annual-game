@@ -56,7 +56,7 @@ const PAGE_TRANSITION: Record<string, { cn: string; en: string }> = {
   standby: { cn: '待 机', en: 'Standby' },
   select: { cn: '选 择 初 始 箱', en: 'Pick Your Case' },
   opening: { cn: '开 启 箱 子', en: 'Opening Round' },
-  offer: { cn: '银 行 家 报 价', en: 'Banker’s Offer' },
+  offer: { cn: '银 行 家 已 报 价', en: 'Offer Made' },
   ai: { cn: 'A I 分 析', en: 'AI Analysis' },
   decision: { cn: '桌 代 表 决 策', en: 'Final Decision' },
   settle: { cn: '本 桌 结 算', en: 'Settlement' },

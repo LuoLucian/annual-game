@@ -19,7 +19,7 @@ export function stateChip(s: SessionState): string {
       return '开箱中 · 等待银行家报价'
     }
     case 'offer':
-      return '投票进行中'
+      return '银行家已报价 · 请桌代表选择'
     case 'ai':
       return 'AI 分析展示中'
     case 'decision':
@@ -61,7 +61,7 @@ export function hostLine(s: SessionState): string {
     }
     case 'offer': {
       const r = currentRound(t)
-      return `银行家已报价 <b>¥${fmtAmount(r.offer ?? 0)}</b>，请员工 ${t.no} 桌投票：成交还是继续开箱？`
+      return `银行家已报价 <b>¥${fmtAmount(r.offer ?? 0)}</b>，请桌代表做出选择。`
     }
     case 'ai':
       return 'AI 分析仅作现场参考，最终选择由桌代表结合投票与规则决定'

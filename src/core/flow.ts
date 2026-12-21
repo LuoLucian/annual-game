@@ -56,7 +56,7 @@ export function flowHint(s: SessionState): FlowHint {
         return { text: '等待决策', detail: '桌代表口头决策中，由后台代确认', tone: 'wait' }
       }
       const base = t.voteBase ?? 0
-      return { text: '投票进行中', detail: `已投 ${r.votes.deal + r.votes.noDeal} 人 / ${base} 人`, tone: 'live' }
+      return { text: '银行家已报价', detail: `请桌代表做出选择 · 已投 ${r.votes.deal + r.votes.noDeal} 人 / ${base} 人`, tone: 'live' }
     }
     case 'ai':
       return { text: 'AI 分析中', detail: '结论仅作现场参考', tone: 'ai' }

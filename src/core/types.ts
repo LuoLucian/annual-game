@@ -199,6 +199,15 @@ export interface TableState {
   offerSeq?: number
   /** 本轮已报价次数（每轮最多 offerLimit 次，默认 2 次） */
   roundOfferCount?: number
+  /** 本轮剩余报价次数 */
+  offerLeft?: number
+  /** 本轮报价上限 */
+  offerLimit?: number
+  /** 叫停后报价截止时间戳（0 表示暂停/未计时） */
+  callStopDeadlineAt?: number
+  /** 叫停后是否因使用 AI 提示而暂停报价倒计时 */
+  callStopPaused?: boolean
+
   /** 已扫码去重人数，作为投票分母 */
   voteBase?: number
   /** 服务端下发的已登记人数（与 voteBase 同源，旧包兼容） */
@@ -263,6 +272,8 @@ export type GameEvent =
       at?: number
     }
   | VoteEvent
+  | { type: 'call_stop'; tableNo: number; by?: string; deadlineAt?: number; at?: number }
+  | { type: 'call_stop_cancel'; tableNo: number; reason?: string; at?: number }
   | { type: 'vote_clear'; tableNo: number; at?: number }
   | { type: 'vote_lock'; tableNo: number; at?: number }
   | { type: 'round_continue'; tableNo: number; at?: number }

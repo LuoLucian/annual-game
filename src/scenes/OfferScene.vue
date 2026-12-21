@@ -22,8 +22,9 @@ const prevOffer = computed(() => prevRound.value?.offer ?? null)
 const remaining = computed(() => remainingCases(t.value).length)
 const openedTotal = computed(() => t.value.cases.filter((c) => c.status === 'opened').length)
 const offerVersion = computed(() => round.value.offerVersion ?? t.value.offerSeq ?? 0)
+const offerUsed = computed(() => round.value.offerCount ?? t.value.roundOfferCount ?? 0)
 const offerLeftCount = computed(() =>
-  Math.max(0, (session.config.offerLimit ?? 2) - (t.value.roundOfferCount ?? 0))
+  Math.max(0, (session.config.offerLimit ?? 2) - offerUsed.value)
 )
 
 const dealCount = computed(() => round.value.votes.deal)
@@ -94,12 +95,15 @@ watch(voted, (n, p) => {
   <section class="scene active">
     <div class="scene-head">
       <div class="scene-title">
-        <span class="cn">银行家报价</span><span class="en">Banker's Offer</span>
+        <span class="cn">银行家已报价</span><span class="en">Offer Made</span>
       </div>
-      <div class="scene-note">
-        剩余 <b style="color: var(--gold-200)">{{ remaining }}</b> 个箱子 ·
-        {{ locked ? '本轮投票已锁定' : '本轮投票进行中' }} · 本轮报价
-        <b style="color: var(--gold-200)">{{ t.roundOfferCount ?? 0 }} / {{ session.config.offerLimit ?? 2 }}</b> 次
+      <div class="scene-note offer-note">
+        <span class="offer-choice-line">银行家已报价，请桌代表做出选择。</span>
+        <span class="offer-meta">
+          剩余 <b style="color: var(--gold-200)">{{ remaining }}</b> 个箱子 ·
+          {{ locked ? '本轮投票已锁定' : '员工投票进行中' }} · 本轮报价
+          <b style="color: var(--gold-200)">{{ offerUsed }} / {{ session.config.offerLimit ?? 2 }}</b> 次
+        </span>
       </div>
     </div>
 
@@ -247,7 +251,7 @@ watch(voted, (n, p) => {
             </div>
             <div class="ve-item">
               <span class="k">本 轮 报 价 次 数</span>
-              <span class="v">{{ t.roundOfferCount ?? 0 }} / {{ session.config.offerLimit ?? 2 }} 次<small style="font-size: 13px; color: var(--ink-3); font-family: var(--f-sans); margin-left: 6px">本轮剩余 {{ offerLeftCount }} 次</small></span>
+              <span class="v">{{ offerUsed }} / {{ session.config.offerLimit ?? 2 }} 次<small style="font-size: 13px; color: var(--ink-3); font-family: var(--f-sans); margin-left: 6px">本轮剩余 {{ offerLeftCount }} 次</small></span>
             </div>
           </div>
 
