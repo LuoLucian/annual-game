@@ -487,7 +487,16 @@ function resultView() {
   const autoFinal = !!s.autoFinal
   const isDeal = s.decision === 'deal' && !early && !autoFinal
   const diff = s.employeeDiff ?? 0
+  const lastOffer = s.bankerOffer ?? 0
+  const vsLastOffer = !isDeal && lastOffer > 0
   const splitNote = '成交金额归整桌所有，由本桌全体员工共同分配。'
+  const vsNote = vsLastOffer
+    ? s.caseAmount > lastOffer
+      ? `开箱金额比银行家最后一次报价高 ${money(s.caseAmount - lastOffer)}。`
+      : s.caseAmount < lastOffer
+        ? `开箱金额比银行家最后一次报价低 ${money(lastOffer - s.caseAmount)}，差额计入银行家奖金池。`
+        : '开箱金额与银行家最后一次报价持平。'
+    : ''
   const note = isDeal
     ? diff > 0
       ? `${splitNote}成交价比初始箱多 ${money(diff)}。`
@@ -495,9 +504,9 @@ function resultView() {
         ? `${splitNote}成交价比初始箱少 ${money(-diff)}。`
         : `${splitNote}成交价与初始箱金额持平。`
     : early
-      ? '提前开启自己的初始箱，箱内金额作为本桌奖金，由整桌员工共同分配。'
+      ? `提前开启自己的初始箱，箱内金额作为本桌奖金，由整桌员工共同分配。${vsNote}`
       : autoFinal
-        ? '箱子全部开完自动结束，箱内金额作为本桌奖金，由整桌员工共同分配。'
+        ? `箱子全部开完自动结束，箱内金额作为本桌奖金，由整桌员工共同分配。${vsNote}`
         : '初始箱金额作为本桌奖金，由整桌员工共同分配。'
   return `
     <div class="spacer"></div>
@@ -516,7 +525,12 @@ function resultView() {
               <div class="ec-item offer"><span>成交金额</span><b>${money(s.bankerOffer)}</b></div>
               <div class="ec-item case"><span>初始箱金额（未领取）</span><b>${money(s.caseAmount)}</b></div>
             </div>`
-          : `<div class="emp-compare single"><div class="ec-item case"><span>初始箱金额</span><b>${money(s.caseAmount)}</b></div></div>`
+          : vsLastOffer
+            ? `<div class="emp-compare">
+                <div class="ec-item offer"><span>银行家最后一次报价</span><b>${money(lastOffer)}</b></div>
+                <div class="ec-item case"><span>初始箱金额</span><b>${money(s.caseAmount)}</b></div>
+              </div>`
+            : `<div class="emp-compare single"><div class="ec-item case"><span>初始箱金额</span><b>${money(s.caseAmount)}</b></div></div>`
       }
       <p class="status-copy">${note}</p>
     </section>

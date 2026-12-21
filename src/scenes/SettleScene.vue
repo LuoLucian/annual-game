@@ -165,6 +165,30 @@ onUnmounted(clearIntroTimers)
         </div>
       </div>
 
+      <!-- 未成交/开初始箱：与银行家最后一次报价比较 -->
+      <div v-if="!isDeal && (st.bankerOffer ?? 0) > 0" class="settle-lastoffer">
+        <div class="slo-pair">
+          <div class="slo-item offer">
+            <span>银行家最后一次报价</span><b>¥{{ fmtAmount(st.bankerOffer) }}</b>
+          </div>
+          <span class="slo-vs">VS</span>
+          <div class="slo-item case">
+            <span>初始箱金额</span><b>¥{{ fmtAmount(st.caseAmount) }}</b>
+          </div>
+        </div>
+        <div class="slo-note" :class="st.caseAmount >= st.bankerOffer ? 'pos' : 'neg'">
+          <template v-if="st.caseAmount > st.bankerOffer">
+            开箱金额高于最后报价 ¥{{ fmtAmount(st.caseAmount - st.bankerOffer) }} · 本桌按初始箱金额拿奖金
+          </template>
+          <template v-else-if="st.caseAmount === st.bankerOffer">
+            开箱金额与最后报价持平 · 本桌按初始箱金额拿奖金
+          </template>
+          <template v-else>
+            开箱金额低于最后报价 ¥{{ fmtAmount(st.bankerOffer - st.caseAmount) }} · 差额计入银行家奖金池
+          </template>
+        </div>
+      </div>
+
       <div class="next-hint">
         <span class="dot"></span>
         <template v-if="nextTable">

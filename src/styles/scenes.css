@@ -1310,6 +1310,25 @@
 .ss-v .cur { font-size: .4em; font-weight: 600; opacity: .86; }
 .ss-sub { margin-top: 20px; font-size: 17px; letter-spacing: 1.5px; line-height: 1.6; color: var(--ink-2); max-width: 1180px; }
 
+/* 未成交/提前开箱：与银行家最后一次报价的比较条 */
+.settle-lastoffer {
+  flex: none; display: flex; align-items: center; justify-content: center; gap: 14px 26px; flex-wrap: wrap;
+  padding: 12px 24px; border-radius: 12px; border: 1px solid rgba(240, 201, 122, .22);
+  background: rgba(16, 8, 10, .5);
+}
+.slo-pair { display: flex; align-items: center; gap: 16px; }
+.slo-item { display: flex; align-items: baseline; gap: 9px; white-space: nowrap; }
+.slo-item span { font-size: 13px; letter-spacing: 1.5px; color: var(--ink-3); }
+.slo-item b { font-family: var(--f-num); font-size: 23px; font-weight: 700; line-height: 1; color: #9bf7d5; }
+.slo-item.case b { color: #ffe4e6; }
+.slo-vs {
+  padding: 3px 9px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .16);
+  font-size: 12px; font-weight: 700; letter-spacing: 1px; color: var(--ink-3);
+}
+.slo-note { font-size: 15px; font-weight: 600; letter-spacing: 1px; line-height: 1.5; }
+.slo-note.pos { color: #9bf7d5; }
+.slo-note.neg { color: #ff9aa5; }
+
 /* 银行家结算弱化：底部低对比小字条 */
 .settle-bankline {
   flex: none; display: flex; align-items: center; gap: 24px; flex-wrap: wrap;

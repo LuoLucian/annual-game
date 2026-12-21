@@ -77,6 +77,15 @@ const particles = Array.from({ length: 16 }, (_, i) => ({
   delay: (i % 8) * 22,
   size: 2 + (i % 3)
 }))
+
+/** 悬停未开箱时的珠光宝气溢出粒子（固定分布，位置/延迟可复现） */
+const glints = Array.from({ length: 14 }, (_, i) => ({
+  left: 4 + ((i * 31) % 88),
+  top: 10 + ((i * 43) % 72),
+  drift: ((i * 37) % 46) - 23,
+  delay: (i % 7) * 110,
+  size: 6 + (i % 4) * 2
+}))
 </script>
 
 <template>
@@ -112,6 +121,19 @@ const particles = Array.from({ length: 16 }, (_, i) => ({
       ></i>
     </span>
     <span class="chest-seam" aria-hidden="true"></span>
+    <span v-if="actionable && state === 'closed'" class="hover-glints" aria-hidden="true">
+      <i
+        v-for="(g, i) in glints"
+        :key="i"
+        :style="{
+          '--gx': g.left + '%',
+          '--gy': g.top + '%',
+          '--gdx': g.drift + 'px',
+          '--gd': g.delay + 'ms',
+          '--gs': g.size + 'px'
+        }"
+      ></i>
+    </span>
     <span v-if="state === 'opening'" class="burst"></span>
   </div>
 </template>

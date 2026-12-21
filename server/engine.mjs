@@ -764,28 +764,30 @@ export function applyEvent(state, event) {
       const total = openableTotal(config)
       if (openedCount(table) >= total) {
         const initial = table.cases.find((c) => c.status === 'initial')
-        const abandoned = r.offer != null ? r.offer : 0
-        // 自动终局按未成交结算，奖励池不变；若仍有待决报价，由系统强制 dropped（区别于 forfeited）
+        // 自动开初始箱同样与银行家最后一次报价比较结算
+        const offer = lastOffer(table) ?? 0
         const pending = r.offer != null && r.status === 'open'
         if (initial) {
           initial.status = 'opened'
           initial.openedAt = at
-          const calc = settle('no_deal', 0, initial.amount, state.leaderPool, config.leaderPoolCap)
+          const calc = settle('no_deal', offer, initial.amount, state.leaderPool, config.leaderPoolCap, {
+            forfeit: offer > 0
+          })
           table.decision = 'no_deal'
           table.settle = {
             decision: 'no_deal',
-            bankerOffer: abandoned,
+            bankerOffer: offer,
             initialNo: initial.no,
             caseAmount: initial.amount,
             poolBefore: state.leaderPool,
             ...calc,
             earlyOpen: false,
             autoFinal: true,
-            abandonedOffer: abandoned > 0,
+            abandonedOffer: offer > 0,
             settledAt: at
           }
           table.stage = 'settled'
-          if (pending) r.offerStatus = 'dropped'
+          if (pending) r.offerStatus = offer > initial.amount ? 'forfeited' : 'dropped'
           table.rounds.forEach((x) => {
             if (x.status === 'open') x.status = 'locked'
           })
@@ -1108,8 +1110,7 @@ export function applyEvent(state, event) {
     }
     case 'initial_case_opened': {
       // 累计开满 N 箱（默认 5）后，可随时提前开启本桌初始箱结束：
-      // 按箱内金额结算、不计算员工差值；若结算瞬间存在待决报价，该报价置 forfeited，
-      // 报价高于箱内时按差额补充银行家奖金池（PRD v3.3 第二条）。
+      // 开箱金额与银行家最后一次报价比较；报价高于箱内时按差额补充银行家奖金池（PRD v3.3 第二条）。
       if (table.stage === 'settled') return { ok: false, error: '本桌已结算' }
       if (table.stage !== 'opening' && table.stage !== 'offered' && table.stage !== 'called') {
         return { ok: false, error: '只能在开箱、叫停或报价待决阶段提前开箱' }
@@ -1123,30 +1124,29 @@ export function applyEvent(state, event) {
       const initial = table.cases.find((c) => c.no === table.initialNo)
       if (!initial || initial.status !== 'initial') return { ok: false, error: '初始箱已揭晓，不能重复开箱' }
       const r = currentRound(table)
-      // 结算瞬间存在待决报价：该报价置 forfeited，报价高于箱内时按差额补充奖金池
-      // 注：报价后继续开箱会把 stage 变回 opening，但报价仍待决，这里不能只看 stage
+      // 与银行家最后一次报价比较结算（包含本轮待决报价或之前轮次最后一次报价）
+      const offer = lastOffer(table) ?? 0
       const pending = r.status === 'open' && r.offer != null && r.offerVersion != null
-      const abandoned = pending ? r.offer : 0
       initial.status = 'opened'
       initial.openedAt = at
-      const calc = settle('no_deal', abandoned, initial.amount, state.leaderPool, config.leaderPoolCap, {
-        forfeit: pending
+      const calc = settle('no_deal', offer, initial.amount, state.leaderPool, config.leaderPoolCap, {
+        forfeit: offer > 0
       })
       table.decision = 'no_deal'
       table.settle = {
         decision: 'no_deal',
-        bankerOffer: abandoned,
+        bankerOffer: offer,
         initialNo: initial.no,
         caseAmount: initial.amount,
         poolBefore: state.leaderPool,
         ...calc,
         earlyOpen: true,
-        abandonedOffer: abandoned > 0,
+        abandonedOffer: offer > 0,
         settledAt: at
       }
       table.stage = 'settled'
-      // 仅「B > C 且提前开箱」置 forfeited；B ≤ C 的放弃报价按 dropped 记录
-      if (pending) r.offerStatus = abandoned > initial.amount ? 'forfeited' : 'dropped'
+      // 若本轮仍有待决报价：报价高于箱内置 forfeited，否则按 dropped 记录
+      if (pending) r.offerStatus = offer > initial.amount ? 'forfeited' : 'dropped'
       if (table.callStop?.active) {
         table.callStop.active = false
         table.callStop.resolvedAt = at
