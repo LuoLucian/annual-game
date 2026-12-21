@@ -1212,7 +1212,27 @@
 .decision-wrap.deal .dr-count.deal b { color: var(--deal); }
 
 /* ---------- 简化版结算页：成交金额与初始箱金额强对比，银行家结算弱化 ---------- */
-.settle-layout.settle-simple { gap: 14px; }
+.settle-layout.settle-simple { gap: 12px; }
+.settle-award {
+  flex: none; align-self: center;
+  display: flex; align-items: center; gap: 14px;
+  padding: 7px 22px 7px 10px; border-radius: 999px;
+  border: 1px solid rgba(255, 246, 214, .88);
+  background: linear-gradient(120deg, #fff0c9, #f0c97a 55%, #d59c48);
+  color: #2a1304;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .34), 0 0 34px rgba(240, 201, 122, .38), inset 0 1px 0 rgba(255, 255, 255, .6);
+  animation: awardBannerGlow 2.2s ease-in-out infinite;
+}
+.settle-award .sa-k {
+  font-size: 14px; font-weight: 800; letter-spacing: 3px; white-space: nowrap;
+  padding: 4px 12px; border-radius: 999px; background: #2a1304; color: #ffe9b8;
+}
+.settle-award .sa-src { font-size: 16px; font-weight: 700; letter-spacing: 1.5px; white-space: nowrap; }
+.settle-award b { font-family: var(--f-num); font-size: 30px; font-weight: 800; line-height: 1; letter-spacing: 1px; white-space: nowrap; }
+@keyframes awardBannerGlow {
+  0%, 100% { box-shadow: 0 10px 30px rgba(0, 0, 0, .34), 0 0 26px rgba(240, 201, 122, .3), inset 0 1px 0 rgba(255, 255, 255, .6); }
+  50% { box-shadow: 0 10px 34px rgba(0, 0, 0, .38), 0 0 52px rgba(255, 224, 150, .68), inset 0 1px 0 rgba(255, 255, 255, .8); }
+}
 .settle-faceoff { flex: 1; min-height: 320px; display: grid; grid-template-columns: 1fr 280px 1fr; gap: 20px; align-items: stretch; }
 .so-card {
   position: relative; overflow: hidden; display: flex; flex-direction: column;
@@ -1260,9 +1280,42 @@
 .so-card.offer.won {
   box-shadow: 0 26px 76px rgba(0, 0, 0, .44), 0 0 72px rgba(46, 211, 154, .3), inset 0 1px 0 rgba(170, 255, 226, .28), 0 0 0 2px rgba(124, 240, 193, .32);
 }
-.so-card.case.lost { opacity: .62; filter: saturate(.62); }
+.so-card.case.lost { opacity: .5; filter: grayscale(.25) saturate(.5); }
 .so-card.case.lost .so-v { text-shadow: 0 8px 22px rgba(0, 0, 0, .45); }
+.so-card.case.lost .so-top, .so-card.case.lost .so-sub { opacity: .82; }
+.lost-stamp {
+  position: absolute; top: 50%; left: 50%; z-index: 3; pointer-events: none;
+  transform: translate(-50%, -50%) rotate(-12deg);
+  padding: 6px 22px; border: 3px solid rgba(255, 255, 255, .22); border-radius: 10px;
+  font-size: 54px; font-weight: 900; letter-spacing: 10px; white-space: nowrap;
+  color: rgba(255, 255, 255, .16); text-shadow: 0 0 10px rgba(0, 0, 0, .12);
+}
 .so-badge.win { box-shadow: 0 4px 18px rgba(46, 211, 154, .4), 0 0 0 1px rgba(255, 255, 255, .28) inset; }
+/* 获得金额的卡片：流光 + 呼吸金光，强化“本桌获得” */
+.so-card.won, .settle-single.won { animation: winnerCardGlow 2.4s ease-in-out infinite; }
+.so-card.won::before, .settle-single.won::before {
+  content: ''; position: absolute; top: -20%; bottom: -20%; left: -35%; width: 110px;
+  background: linear-gradient(105deg, transparent, rgba(255, 246, 210, .22), transparent);
+  transform: skewX(-18deg); pointer-events: none; z-index: 1;
+  animation: winnerShine 2.8s linear infinite;
+}
+.so-card.won > *, .settle-single.won > * { position: relative; z-index: 2; }
+.settle-single { position: relative; overflow: hidden; }
+@keyframes winnerCardGlow {
+  0%, 100% { box-shadow: 0 26px 76px rgba(0, 0, 0, .44), 0 0 42px rgba(240, 201, 122, .18), inset 0 1px 0 rgba(255, 236, 200, .16); }
+  50% { box-shadow: 0 26px 76px rgba(0, 0, 0, .44), 0 0 78px rgba(255, 214, 118, .48), inset 0 1px 0 rgba(255, 246, 214, .42); }
+}
+.so-card.offer.won { animation-name: winnerOfferGlow; }
+@keyframes winnerOfferGlow {
+  0%, 100% { box-shadow: 0 26px 76px rgba(0, 0, 0, .44), 0 0 54px rgba(46, 211, 154, .22), inset 0 0 0 1px rgba(170, 255, 226, .22); }
+  50% { box-shadow: 0 26px 76px rgba(0, 0, 0, .44), 0 0 92px rgba(110, 255, 206, .46), inset 0 0 0 2px rgba(190, 255, 232, .5); }
+}
+@keyframes winnerShine {
+  0% { left: -40%; opacity: 0; }
+  15% { opacity: 1; }
+  70% { opacity: .9; }
+  100% { left: 115%; opacity: 0; }
+}
 
 .so-mid { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; }
 .so-vs {

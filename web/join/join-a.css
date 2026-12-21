@@ -227,6 +227,17 @@ body.emp[data-view="vote"] .amts .cell { height: clamp(28px, 4.2vh, 38px); font-
 
 /* 结算结果：只保留员工关心的成交/初始箱对照，不显示银行家结算信息 */
 .emp-result-hero { cursor: pointer; }
+.emp-award-src {
+  margin: 4px 0 0; display: inline-flex; align-items: center; justify-content: center;
+  padding: 4px 14px; border-radius: 999px; font-size: 13px; font-weight: 700; letter-spacing: 1px;
+  animation: empAwardPulse 2s ease-in-out infinite;
+}
+.emp-award-src.offer { color: #06210f; background: linear-gradient(120deg, #7cf0c1, #2ed39a); box-shadow: 0 4px 16px rgba(46, 211, 154, .32); }
+.emp-award-src.case { color: #2a1304; background: linear-gradient(120deg, #ffe1b8, #f0c97a 58%, #d59c48); box-shadow: 0 4px 16px rgba(240, 201, 122, .32); }
+@keyframes empAwardPulse {
+  0%, 100% { filter: brightness(1); transform: scale(1); }
+  50% { filter: brightness(1.12); transform: scale(1.035); }
+}
 .emp-result-card { padding-bottom: 14px; }
 .emp-compare { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 2px 0 11px; }
 .emp-compare.single { grid-template-columns: 1fr; }
@@ -240,6 +251,20 @@ body.emp[data-view="vote"] .amts .cell { height: clamp(28px, 4.2vh, 38px); font-
 .ec-item.offer b { color: var(--green-2); }
 .ec-item.case { border-color: rgba(255, 122, 134, 0.34); background: linear-gradient(160deg, rgba(163, 35, 52, 0.16), rgba(109, 18, 32, 0.22)); }
 .ec-item.case b { color: #ffd7da; }
+.ec-item.won {
+  border-color: rgba(240, 201, 122, .72) !important;
+  background: linear-gradient(160deg, rgba(240, 201, 122, .22), rgba(120, 74, 18, .25)) !important;
+  box-shadow: 0 0 0 1px rgba(255, 240, 200, .18) inset, 0 0 22px rgba(240, 201, 122, .24);
+  animation: ecWinPulse 2.2s ease-in-out infinite;
+}
+.ec-item.won span { color: var(--gold-hi) !important; }
+.ec-item.won b { color: #fff3c4 !important; }
+.ec-item.lost { opacity: .48; filter: saturate(.5); }
+.ec-item.lost b { text-decoration: line-through; text-decoration-color: rgba(255, 140, 150, .6); }
+@keyframes ecWinPulse {
+  0%, 100% { box-shadow: 0 0 0 1px rgba(255, 240, 200, .16) inset, 0 0 16px rgba(240, 201, 122, .18); }
+  50% { box-shadow: 0 0 0 1px rgba(255, 240, 200, .32) inset, 0 0 28px rgba(255, 220, 140, .42); }
+}
 .emp-result-card .status-copy { margin-bottom: 0; }
 
 /* 结算爆金币画布：跟随手机版心居中，不挡操作 */

@@ -3,7 +3,7 @@
  * 只展示：阶段与是否轮到报价、剩余金额 12 档、AI 提示、报价与改价。
  * 不展示、也不接收任何投票人数 / 票数 / 比例字段。
  */
-import { api, createRealtime, fmtYuan, startVersionWatch } from '/common/live.js'
+import { api, createRealtime, fmtYuan, signed, startVersionWatch } from '/common/live.js'
 
 const $ = (id) => document.getElementById(id)
 const appEl = $('app')
@@ -177,6 +177,91 @@ function whatFor(t) {
   return { badge: '开箱中', turn: '银行家可点「我要报价」叫停开箱' }
 }
 
+/* --------------------------- 本桌结算盈亏循环动画 --------------------------- */
+
+let settleSig = ''
+
+/** 结算页：按奖金池实际变化量（bankerDelta）判断本桌赚钱/亏钱，循环动画直到下一桌开始 */
+function bankerSettleHtml(t) {
+  const s = t.settle
+  const delta = s.bankerDelta ?? s.poolDelta ?? 0
+  const dir = delta > 0 ? 'gain' : delta < 0 ? 'loss' : 'even'
+  const early = !!s.earlyOpen
+  const autoFinal = !!s.autoFinal
+  const isDeal = s.decision === 'deal' && !early && !autoFinal
+  const decisionText = isDeal ? '成交' : early ? '提前开箱' : autoFinal ? '11 箱开完 · 自动结算' : '未成交'
+  const title = dir === 'gain' ? '本桌赚钱' : dir === 'loss' ? '本桌亏钱' : '本桌持平'
+  const verdict = dir === 'gain' ? '奖金池增加' : dir === 'loss' ? '奖金池减少' : '奖金池不变'
+  let reason = '本桌未改变银行家奖金池'
+  if (s.poolDeltaSource === 'deal_diff') {
+    reason = `成交差价：初始箱 ¥${fmtYuan(s.caseAmount)} − ${isDeal ? '成交价' : '报价'} ¥${fmtYuan(s.bankerOffer)}`
+  } else if (s.poolDeltaSource === 'forfeited_offer') {
+    reason = `最后报价 ¥${fmtYuan(s.bankerOffer)} 高于初始箱 ¥${fmtYuan(s.caseAmount)}，差额计入奖金池`
+  }
+  const clampNote = s.clamp === 'bottom' ? '（奖金池已触底）' : s.clamp === 'top' ? '（奖金池已封顶）' : ''
+  const particles = Array.from({ length: 12 }, (_, i) => {
+    const left = Math.round((i * 8.1 + (i % 3) * 3.4) % 100)
+    const delay = ((i * 0.41) % 3.2).toFixed(2)
+    const size = (0.82 + (i % 4) * 0.15).toFixed(2)
+    const sym = dir === 'even' ? '•' : '¥'
+    return `<i class="bks-p" style="left:${left}%;animation-delay:-${delay}s;font-size:calc(var(--fs-body) * ${size})">${sym}</i>`
+  }).join('')
+  return `
+    <div class="bks ${dir}">
+      <div class="bks-glow" aria-hidden="true"></div>
+      <div class="bks-ring" aria-hidden="true"></div>
+      <div class="bks-ring r2" aria-hidden="true"></div>
+      <div class="bks-rain" aria-hidden="true">${particles}</div>
+      <div class="bks-body">
+        <p class="bks-kicker">员工 ${String(t.no).padStart(2, '0')} 桌 · 本桌结算</p>
+        <div class="bks-badge" aria-hidden="true">${dir === 'gain' ? '▲' : dir === 'loss' ? '▼' : '＝'}</div>
+        <p class="bks-title">${title}</p>
+        <div class="bks-delta">${delta === 0 ? '±¥0' : signed(delta)}</div>
+        <p class="bks-verdict">${verdict}</p>
+        <p class="bks-pool">奖金池 ¥${fmtYuan(s.poolBefore)} <span>→</span> <b>¥${fmtYuan(s.poolAfter ?? s.poolBefore)}</b></p>
+        <ul class="bks-rows">
+          <li><span>结算方式</span><b>${decisionText}</b></li>
+          <li><span>员工本桌获得</span><b>¥${fmtYuan(s.employeePrize)}</b></li>
+          <li><span>银行家报价</span><b>${(s.bankerOffer ?? 0) > 0 ? `¥${fmtYuan(s.bankerOffer)}` : '—'}</b></li>
+          <li><span>初始箱金额</span><b>¥${fmtYuan(s.caseAmount)}</b></li>
+        </ul>
+        <p class="bks-reason">${reason}${clampNote}</p>
+        <p class="bks-hint"><i></i>结算动画循环播放 · 下一桌开始自动收起</p>
+      </div>
+    </div>`
+}
+
+function renderBankerSettle(t) {
+  const box = $('bankSettle')
+  if (!box) return
+  const s = t && t.stage === 'settled' ? t.settle : null
+  if (!s) {
+    box.hidden = true
+    if (settleSig) {
+      box.innerHTML = ''
+      settleSig = ''
+    }
+    return
+  }
+  const delta = s.bankerDelta ?? s.poolDelta ?? 0
+  const sig = [
+    t.no,
+    s.settledAt ?? 0,
+    delta,
+    s.employeePrize ?? 0,
+    s.caseAmount ?? 0,
+    s.bankerOffer ?? 0,
+    s.poolBefore ?? 0,
+    s.poolAfter ?? 0,
+    s.decision ?? '',
+    s.poolDeltaSource ?? ''
+  ].join('|')
+  if (sig === settleSig && !box.hidden) return
+  settleSig = sig
+  box.innerHTML = bankerSettleHtml(t)
+  box.hidden = false
+}
+
 /* ------------------------------- 渲染 ------------------------------- */
 
 function currentYuan(t) {
@@ -202,6 +287,7 @@ function render() {
   appEl.dataset.state = state === 'open' ? 'open' : state === 'submitted' ? 'submitted' : 'waiting'
   appEl.dataset.called = called ? '1' : '0'
   appEl.dataset.hint = t.aiHint ? '1' : '0'
+  appEl.dataset.settled = t.stage === 'settled' && t.settle ? '1' : '0'
   document.body.dataset.state = appEl.dataset.state
 
   $('tableLine').textContent = `员工 ${String(t.no).padStart(2, '0')} 桌`
@@ -278,6 +364,7 @@ function render() {
   }
 
   renderClock()
+  renderBankerSettle(t)
   renderSheet(t)
 }
 

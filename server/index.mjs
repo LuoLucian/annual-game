@@ -1076,7 +1076,9 @@ const server = http.createServer(async (req, res) => {
             t.aiHint && (t.aiHint.roundNo ?? t.roundNo) === t.roundNo ? { ...t.aiHint } : null,
           aiHintCount: t.aiHintCount ?? 0,
           aiHintLeft: Math.max(0, 1 - (t.aiHintCount ?? 0)),
-          maxAmount: Math.max(...s.config.caseAmounts.map((a) => a.amount))
+          maxAmount: Math.max(...s.config.caseAmounts.map((a) => a.amount)),
+          /** 结算结果：银行家端据此展示本桌赚钱/亏钱的循环动画，直到下一桌开始 */
+          settle: t.settle ? { ...t.settle } : null
         },
         /** v1.3.0：银行家端不下发任何投票 / 人数 / 票数 / 比例字段 */
         history: t.rounds

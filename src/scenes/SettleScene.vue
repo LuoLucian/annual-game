@@ -95,10 +95,18 @@ onUnmounted(clearIntroTimers)
 
 <template>
   <section class="scene active">
+    <!-- 开初始箱瞬间按箱内金额播放分档爆金币；进入结算后再按本桌最终获得金额播放 -->
     <CoinBurst
-      v-if="st && introPhase !== 'charge'"
-      :key="st.settledAt ?? st.employeePrize ?? 0"
+      v-if="st && introPhase === 'open'"
+      :key="'case-' + (st.settledAt ?? 0) + '-' + (st.caseAmount ?? 0)"
+      :amount-cents="st.caseAmount ?? 0"
+      mode="chest"
+    />
+    <CoinBurst
+      v-else-if="st && introPhase === 'done'"
+      :key="'award-' + (st.settledAt ?? 0) + '-' + (st.employeePrize ?? 0)"
       :amount-cents="st.employeePrize ?? 0"
+      mode="award"
     />
 
     <!-- 结算开场：先开启初始箱、揭晓金额，再进入成交对比/奖金画面 -->
@@ -133,6 +141,13 @@ onUnmounted(clearIntroTimers)
     </div>
 
     <div v-if="st && introPhase === 'done'" class="settle-layout settle-simple settle-reveal">
+      <!-- 最醒目地标明本桌最终拿到的金额及来源 -->
+      <div class="settle-award" :class="isDeal ? 'offer' : 'case'">
+        <span class="sa-k">本桌最终获得</span>
+        <span class="sa-src">{{ isDeal ? '来自银行家成交报价' : '来自初始箱金额' }}</span>
+        <b>¥{{ fmtAmount(st.employeePrize) }}</b>
+      </div>
+
       <!-- 成交：成交金额 vs 初始箱金额，强对比大数字 -->
       <div v-if="isDeal" class="settle-faceoff">
         <div class="so-card offer won">
@@ -154,6 +169,7 @@ onUnmounted(clearIntroTimers)
         </div>
 
         <div class="so-card case lost">
+          <div class="lost-stamp">未获得</div>
           <div class="so-top">
             <span class="so-k">初始箱金额</span>
             <span class="so-badge">✕ 未获得 · 未领取</span>
@@ -164,7 +180,7 @@ onUnmounted(clearIntroTimers)
       </div>
 
       <!-- 未成交 / 提前开箱 / 自动终局：单张大金额卡，清晰直接 -->
-      <div v-else class="settle-single" :class="modeClass">
+      <div v-else class="settle-single won" :class="modeClass">
         <div class="ss-tag">
           {{ early ? '✓ 提前开箱' : autoFinal ? '✓ 11 箱开满 · 自动终局' : '✕ 继续开箱' }}
         </div>

@@ -513,6 +513,7 @@ function resultView() {
     <section class="hero emp-result-hero">
       <p class="eyebrow">本桌拿到的奖金</p>
       <p class="offer"><span class="cur">¥</span><span>${fmtYuan(s.employeePrize)}</span></p>
+      <p class="emp-award-src ${isDeal ? 'offer' : 'case'}">✓ 来自${isDeal ? '银行家成交报价' : '初始箱金额'}</p>
       <p class="meta"><span class="res-tag ${early || autoFinal || s.decision === 'deal' ? '' : 'nodeal'}">${
         early ? '提前开箱' : autoFinal ? '全部开完' : s.decision === 'deal' ? '成交' : '继续开箱'
       }</span><i></i><span>整桌员工共同分配</span></p>
@@ -522,15 +523,15 @@ function resultView() {
       ${
         isDeal
           ? `<div class="emp-compare">
-              <div class="ec-item offer"><span>成交金额</span><b>${money(s.bankerOffer)}</b></div>
-              <div class="ec-item case"><span>初始箱金额（未领取）</span><b>${money(s.caseAmount)}</b></div>
+              <div class="ec-item offer won"><span>成交金额（本桌获得）</span><b>${money(s.bankerOffer)}</b></div>
+              <div class="ec-item case lost"><span>初始箱金额（未获得）</span><b>${money(s.caseAmount)}</b></div>
             </div>`
           : vsLastOffer
             ? `<div class="emp-compare">
-                <div class="ec-item offer"><span>银行家最后一次报价</span><b>${money(lastOffer)}</b></div>
-                <div class="ec-item case"><span>初始箱金额</span><b>${money(s.caseAmount)}</b></div>
+                <div class="ec-item offer lost"><span>银行家最后一次报价（未获得）</span><b>${money(lastOffer)}</b></div>
+                <div class="ec-item case won"><span>初始箱金额（本桌获得）</span><b>${money(s.caseAmount)}</b></div>
               </div>`
-            : `<div class="emp-compare single"><div class="ec-item case"><span>初始箱金额</span><b>${money(s.caseAmount)}</b></div></div>`
+            : `<div class="emp-compare single"><div class="ec-item case won"><span>初始箱金额（本桌获得）</span><b>${money(s.caseAmount)}</b></div></div>`
       }
       <p class="status-copy">${note}</p>
     </section>
@@ -562,9 +563,12 @@ function manualEntry() {
   </section>`
 }
 
-/* 结算爆金币特效：按奖金金额分档，金额越大金币越多、爆发越大 */
+/* 结算爆金币特效：按金额分档并持续循环，直到下一桌开始才停止 */
 let fxRaf = 0
 let fxKey = ''
+let fxRunning = false
+let fxToken = 0
+
 function drawCoin(ctx, x, y, size, rot, alpha) {
   ctx.save()
   ctx.globalAlpha = alpha
@@ -589,10 +593,58 @@ function drawCoin(ctx, x, y, size, rot, alpha) {
   ctx.fillText('¥', 0, size * 0.06)
   ctx.restore()
 }
+
+function drawIngot(ctx, x, y, size, rot, alpha) {
+  ctx.save()
+  ctx.globalAlpha = alpha
+  ctx.translate(x, y)
+  ctx.rotate(rot * 0.18)
+  const w = size * 2.3
+  const h = size * 1.05
+  const g = ctx.createLinearGradient(0, -h, 0, h)
+  g.addColorStop(0, '#fff7d6')
+  g.addColorStop(0.42, '#ffd76e')
+  g.addColorStop(1, '#a86a14')
+  ctx.fillStyle = g
+  ctx.beginPath()
+  ctx.moveTo(-w * 0.5, h * 0.28)
+  ctx.quadraticCurveTo(-w * 0.46, -h * 0.5, -w * 0.24, -h * 0.5)
+  ctx.lineTo(w * 0.24, -h * 0.5)
+  ctx.quadraticCurveTo(w * 0.46, -h * 0.5, w * 0.5, h * 0.28)
+  ctx.quadraticCurveTo(w * 0.48, h * 0.55, w * 0.28, h * 0.55)
+  ctx.lineTo(-w * 0.28, h * 0.55)
+  ctx.quadraticCurveTo(-w * 0.48, h * 0.55, -w * 0.5, h * 0.28)
+  ctx.closePath()
+  ctx.fill()
+  ctx.lineWidth = Math.max(1, size * 0.1)
+  ctx.strokeStyle = 'rgba(113, 62, 8, 0.72)'
+  ctx.stroke()
+  ctx.fillStyle = 'rgba(255, 251, 230, 0.7)'
+  ctx.beginPath()
+  ctx.ellipse(-w * 0.14, -h * 0.28, w * 0.16, h * 0.13, -0.25, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.restore()
+}
+
+function stopCoinFx() {
+  fxRunning = false
+  fxToken += 1
+  if (fxRaf) {
+    cancelAnimationFrame(fxRaf)
+    fxRaf = 0
+  }
+  const canvas = document.getElementById('coinFx')
+  if (canvas) {
+    const ctx = canvas.getContext('2d')
+    if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height)
+  }
+  fxKey = ''
+}
+
 function playCoinFx(amountCents) {
   const settledAt = view?.table?.settle?.settledAt ?? ''
   const key = `${view?.sessionId ?? ''}:${tableNo}:${settledAt}`
-  if (!settledAt || key === fxKey) return
+  if (!settledAt || (key === fxKey && fxRunning)) return
   fxKey = key
   if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
   let canvas = document.getElementById('coinFx')
@@ -605,6 +657,7 @@ function playCoinFx(amountCents) {
   const rect = canvas.getBoundingClientRect()
   const W = Math.max(1, rect.width || Math.min(window.innerWidth, 460))
   const H = Math.max(1, rect.height || window.innerHeight)
+  const scale = Math.max(0.72, Math.min(1.35, W / 460))
   const dpr = Math.min(2, window.devicePixelRatio || 1)
   canvas.width = Math.round(W * dpr)
   canvas.height = Math.round(H * dpr)
@@ -613,86 +666,154 @@ function playCoinFx(amountCents) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
 
   const yuan = Math.max(0, Math.round((amountCents || 0) / 100))
-  let count = 6
-  let sparkCount = 3
-  let sizeBase = 10
-  let power = 1
-  if (yuan >= 50) { count = 12; sparkCount = 7; sizeBase = 11 }
-  if (yuan >= 100) { count = 18; sparkCount = 11; sizeBase = 12 }
-  if (yuan >= 300) { count = 28; sparkCount = 16; sizeBase = 14; power = 1.1 }
-  if (yuan >= 500) { count = 40; sparkCount = 22; sizeBase = 15; power = 1.18 }
-  if (yuan >= 1000) { count = 56; sparkCount = 30; sizeBase = 17; power = 1.28 }
-  if (yuan >= 2000) { count = 76; sparkCount = 40; sizeBase = 19; power = 1.38 }
-  if (yuan >= 3000) { count = 98; sparkCount = 52; sizeBase = 21; power = 1.48 }
-  if (yuan <= 0) count = 0
-
+  let tier = 0
+  if (yuan >= 50) tier = 1
+  if (yuan >= 100) tier = 2
+  if (yuan >= 300) tier = 3
+  if (yuan >= 500) tier = 4
+  if (yuan >= 1000) tier = 5
+  if (yuan >= 2000) tier = 6
+  if (yuan >= 3000) tier = 7
+  if (yuan <= 0) tier = -1
+  const levels = [
+    { count: 6, sparks: 3, size: 10, power: 1.0, rings: 1, rain: 0, ingots: 0, dur: 3000, palette: ['#ffe6a3', '#fff7e0'] },
+    { count: 12, sparks: 7, size: 11, power: 1.0, rings: 1, rain: 0, ingots: 0, dur: 3200, palette: ['#ffe6a3', '#fff7e0'] },
+    { count: 18, sparks: 11, size: 12, power: 1.04, rings: 1, rain: 0, ingots: 0, dur: 3400, palette: ['#ffe6a3', '#ffd27a', '#fff7e0'] },
+    { count: 28, sparks: 16, size: 14, power: 1.1, rings: 1, rain: 0, ingots: 0, dur: 3700, palette: ['#ffd27a', '#ffb347', '#ffe6a3', '#ff9aa8'] },
+    { count: 40, sparks: 22, size: 15, power: 1.18, rings: 2, rain: 12, ingots: 0, dur: 4000, palette: ['#ffe6a3', '#ffc857', '#ff9aa8', '#b9ffe8'] },
+    { count: 56, sparks: 30, size: 17, power: 1.28, rings: 2, rain: 20, ingots: 2, dur: 4300, palette: ['#ffe6a3', '#ffc857', '#ff9aa8', '#8ff5d0', '#b8c8ff'] },
+    { count: 76, sparks: 40, size: 19, power: 1.38, rings: 3, rain: 30, ingots: 5, dur: 4600, palette: ['#fff3c4', '#ffd166', '#ff8fa3', '#7cf0c1', '#9fc4ff', '#e2b8ff'] },
+    { count: 98, sparks: 52, size: 21, power: 1.48, rings: 3, rain: 42, ingots: 8, dur: 5000, palette: ['#fff3c4', '#ffd166', '#ff8fa3', '#7cf0c1', '#9fc4ff', '#e2b8ff', '#ffef9f'] }
+  ]
+  const cfg = tier >= 0 ? levels[tier] : { count: 0, sparks: 0, size: 10, power: 1, rings: 0, rain: 0, ingots: 0, dur: 2400, palette: ['#ffe6a3'] }
   const cx = W / 2
   const cy = H * 0.36
-  const coins = []
-  const sparks = []
-  for (let i = 0; i < count; i++) {
-    const ang = -Math.PI / 2 + (Math.random() - 0.5) * 1.65
-    const sp = (4.8 + Math.random() * 6.6) * power
-    coins.push({
-      x: cx + (Math.random() - 0.5) * Math.min(150, W * 0.36),
-      y: cy + (Math.random() - 0.5) * 22,
-      vx: Math.cos(ang) * sp,
-      vy: Math.sin(ang) * sp - 1.3,
-      g: 0.19 + Math.random() * 0.06,
-      size: sizeBase * (0.72 + Math.random() * 0.64),
-      rot: Math.random() * 6.28,
-      vr: (Math.random() - 0.5) * 0.27,
-      delay: Math.random() * 430,
-      life: 1500 + Math.random() * 1100,
-      born: 0,
-      alpha: 1
-    })
+  let coins = []
+  let sparks = []
+  let rings = []
+
+  function spawnCycle() {
+    coins = []
+    sparks = []
+    rings = []
+    for (let i = 0; i < cfg.rings; i++) {
+      rings.push({
+        delay: i * 200,
+        life: 900 + i * 180,
+        maxR: Math.min(W, H) * (0.23 + cfg.power * 0.12) * (1 + i * 0.32),
+        color: tier >= 5 ? cfg.palette[(i + 1) % cfg.palette.length] : '#ffd27a',
+        born: 0
+      })
+    }
+    const addBurst = (kind, num) => {
+      for (let i = 0; i < num; i++) {
+        const ang = -Math.PI / 2 + (Math.random() - 0.5) * (kind === 'ingot' ? 1.2 : 1.65)
+        const sp = ((kind === 'ingot' ? 3.5 : 4.8) + Math.random() * (kind === 'ingot' ? 5.2 : 6.6)) * cfg.power * scale
+        coins.push({
+          kind,
+          x: cx + (Math.random() - 0.5) * Math.min(kind === 'ingot' ? 110 : 150, W * 0.36),
+          y: cy + (Math.random() - 0.5) * 22 * scale,
+          vx: Math.cos(ang) * sp,
+          vy: Math.sin(ang) * sp - 1.3 * scale,
+          g: 0.19 + Math.random() * 0.06,
+          size: (cfg.size + (kind === 'ingot' ? 2 : 0)) * scale * (0.72 + Math.random() * 0.64),
+          rot: Math.random() * 6.28,
+          vr: (Math.random() - 0.5) * 0.27,
+          delay: Math.random() * 430,
+          life: 1500 + Math.random() * 1100,
+          born: 0
+        })
+      }
+    }
+    addBurst('coin', cfg.count)
+    addBurst('ingot', cfg.ingots)
+    for (let i = 0; i < cfg.rain; i++) {
+      coins.push({
+        kind: 'rain',
+        x: Math.random() * W,
+        y: -24 - Math.random() * H * 0.6,
+        vx: (Math.random() - 0.5) * 0.7,
+        vy: (2.3 + Math.random() * 2.5) * scale,
+        g: 0.035,
+        size: cfg.size * scale * (0.58 + Math.random() * 0.52),
+        rot: Math.random() * 6.28,
+        vr: (Math.random() - 0.5) * 0.2,
+        delay: Math.random() * 1000,
+        life: 3200 + Math.random() * 1300,
+        born: 0
+      })
+    }
+    for (let i = 0; i < cfg.sparks; i++) {
+      const ang = -Math.PI / 2 + (Math.random() - 0.5) * 2.4
+      const sp = (2.4 + Math.random() * (4.6 + tier * 0.45)) * cfg.power * scale
+      sparks.push({
+        x: cx + (Math.random() - 0.5) * Math.min(180, W * 0.45),
+        y: cy + (Math.random() - 0.5) * 30 * scale,
+        vx: Math.cos(ang) * sp,
+        vy: Math.sin(ang) * sp,
+        r: (1.4 + Math.random() * 2.2 + (tier >= 5 ? 0.5 : 0)) * scale,
+        delay: Math.random() * 360,
+        life: 700 + Math.random() * 650,
+        born: 0,
+        color: cfg.palette[Math.floor(Math.random() * cfg.palette.length)],
+        diamond: tier >= 3 && Math.random() > 0.45
+      })
+    }
   }
-  for (let i = 0; i < sparkCount; i++) {
-    const ang = -Math.PI / 2 + (Math.random() - 0.5) * 2.4
-    const sp = (2.4 + Math.random() * 4.6) * power
-    sparks.push({
-      x: cx + (Math.random() - 0.5) * Math.min(180, W * 0.45),
-      y: cy + (Math.random() - 0.5) * 30,
-      vx: Math.cos(ang) * sp,
-      vy: Math.sin(ang) * sp,
-      r: 1.4 + Math.random() * 2.2,
-      delay: Math.random() * 360,
-      life: 700 + Math.random() * 650,
-      born: 0,
-      color: Math.random() > 0.35 ? '#ffe6a3' : '#fff7e0'
-    })
-  }
+
   cancelAnimationFrame(fxRaf)
-  const start = performance.now()
-  let last = start
+  const token = ++fxToken
+  fxRunning = true
+  spawnCycle()
+  let cycleStart = performance.now()
+  let last = cycleStart
   function frame(now) {
+    if (!fxRunning || token !== fxToken) return
     const dtMs = Math.min(46, now - last)
     last = now
     const dt = dtMs / 16.67
-    const elapsed = now - start
+    if (now - cycleStart > cfg.dur + 260) {
+      cycleStart = now
+      spawnCycle()
+    }
     ctx.clearRect(0, 0, W, H)
-    let alive = false
+    for (const r of rings) {
+      r.born += dtMs
+      if (r.born < r.delay) continue
+      const active = r.born - r.delay
+      if (active > r.life) continue
+      const t = active / r.life
+      const ease = 1 - Math.pow(1 - t, 3)
+      ctx.save()
+      ctx.globalAlpha = Math.pow(1 - t, 1.7) * 0.85
+      ctx.strokeStyle = r.color
+      ctx.lineWidth = Math.max(1.5, (3.4 - t * 2.3) * scale)
+      ctx.shadowColor = r.color
+      ctx.shadowBlur = 14 * scale
+      ctx.beginPath()
+      ctx.arc(cx, cy, Math.max(3, r.maxR * ease), 0, Math.PI * 2)
+      ctx.stroke()
+      ctx.restore()
+    }
     for (const p of coins) {
       p.born += dtMs
-      if (p.born < p.delay) { alive = true; continue }
+      if (p.born < p.delay) continue
       const active = p.born - p.delay
       if (active > p.life) continue
-      alive = true
       p.vy += p.g * dt
       p.vx *= Math.pow(0.992, dt)
       p.x += p.vx * dt
       p.y += p.vy * dt
       p.rot += p.vr * dt
-      p.alpha = Math.max(0, Math.min(1, (p.life - active) / 380))
-      drawCoin(ctx, p.x, p.y, p.size, p.rot, p.alpha)
+      const alpha = Math.max(0, Math.min(1, (p.life - active) / 380))
+      if (p.kind === 'ingot') drawIngot(ctx, p.x, p.y, p.size, p.rot, alpha)
+      else drawCoin(ctx, p.x, p.y, p.size, p.rot, alpha)
     }
     for (const p of sparks) {
       p.born += dtMs
-      if (p.born < p.delay) { alive = true; continue }
+      if (p.born < p.delay) continue
       const active = p.born - p.delay
       if (active > p.life) continue
-      alive = true
       p.x += p.vx * dt
       p.y += p.vy * dt
       p.vy += 0.03 * dt
@@ -701,28 +822,36 @@ function playCoinFx(amountCents) {
       ctx.save()
       ctx.globalAlpha = a
       ctx.fillStyle = p.color
-      ctx.shadowColor = 'rgba(255, 220, 130, 0.9)'
-      ctx.shadowBlur = 8
-      ctx.beginPath()
-      ctx.arc(p.x, p.y, p.r * (0.45 + a * 0.75), 0, Math.PI * 2)
-      ctx.fill()
+      ctx.shadowColor = p.color
+      ctx.shadowBlur = 8 * scale
+      const rr = p.r * (0.45 + a * 0.75)
+      if (p.diamond) {
+        ctx.translate(p.x, p.y)
+        ctx.rotate(active * 0.004 + p.delay)
+        ctx.beginPath()
+        ctx.moveTo(0, -rr * 1.25)
+        ctx.lineTo(rr, 0)
+        ctx.lineTo(0, rr * 1.25)
+        ctx.lineTo(-rr, 0)
+        ctx.closePath()
+        ctx.fill()
+      } else {
+        ctx.beginPath()
+        ctx.arc(p.x, p.y, rr, 0, Math.PI * 2)
+        ctx.fill()
+      }
       ctx.restore()
     }
-    if (alive && elapsed < 4300) {
-      fxRaf = requestAnimationFrame(frame)
-    } else {
-      fxRaf = 0
-      ctx.clearRect(0, 0, W, H)
-    }
+    fxRaf = requestAnimationFrame(frame)
   }
   fxRaf = requestAnimationFrame(frame)
 }
 
-/** 点击结算奖金区域可再看一次爆金币 */
+/** 点击结算奖金区域重启一轮持续爆金币 */
 function replayCoinFx() {
   const s = view?.table?.settle
   if (!s) return
-  fxKey = ''
+  stopCoinFx()
   playCoinFx(s.employeePrize ?? 0)
 }
 
@@ -733,6 +862,10 @@ function render() {
   hdProgEl.textContent = t ? `已开 ${t.openedCount ?? 0} / ${t.openTotal ?? 11} 箱` : '连接中'
   document.body.dataset.state = 'unvoted'
   document.body.dataset.view = ''
+  // 持续爆金币只在本桌结算且尚未开始下一桌时播放；下桌开始后自动停止
+  const resultActive =
+    !!t && t.stage === 'settled' && t.no === tableNo && (!view?.currentTableNo || view.currentTableNo === tableNo)
+  if (!resultActive) stopCoinFx()
 
   if (fatal) {
     viewEl.innerHTML = `
@@ -777,7 +910,7 @@ function render() {
     document.body.dataset.state = 'locked'
     document.body.dataset.view = 'result'
     viewEl.innerHTML = resultView()
-    playCoinFx(t.settle?.employeePrize ?? 0)
+    if (resultActive) playCoinFx(t.settle?.employeePrize ?? 0)
     return
   }
 
