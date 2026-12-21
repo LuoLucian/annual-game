@@ -200,6 +200,6 @@ onUnmounted(() => {
   height: 100vh;
   display: block;
   pointer-events: none;
-  z-index: 26;
+  z-index: 44;
 }
 </style>

@@ -82,7 +82,7 @@ function pick(c: { no: number; status: string }) {
             <span class="t5"><i></i>终极大奖 3,000</span>
           </div>
           <p class="hint" style="margin-top: 14px">
-            整桌 {{ t.voteBase ?? t.joined ?? 0 }} 人共享箱内金额；每桌仅 1 次 AI 分析机会，仅大屏展示。
+            箱内金额归整桌所有，由整桌员工共同分配；每桌仅 1 次 AI 分析机会，仅大屏展示。
           </p>
         </div>
       </aside>

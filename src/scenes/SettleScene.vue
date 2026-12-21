@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { session, table } from '../store'
 import { screenAction, screenBusy } from '../core/actions'
 import { fmtAmount, fmtSignedMoney, pad2 } from '../core/money'
 import { audio } from '../core/audio'
 import CoinBurst from '../components/CoinBurst.vue'
+import chestClosedSrc from '../assets/chest/chest-a.svg'
+import chestOpenSrc from '../assets/chest/chest-a-open.svg'
 
 const t = computed(() => table.value)
 const st = computed(() => t.value.settle)
@@ -37,17 +39,74 @@ const modeLabel = computed(() =>
 )
 const diffSummary = computed(() => {
   const d = diff.value
-  if (d > 0) return `成交价比初始箱高 ¥${fmtAmount(d)} · 员工相对多拿`
-  if (d < 0) return `成交价比初始箱低 ¥${fmtAmount(-d)} · 员工相对少拿`
+  if (d > 0) return `成交价比初始箱高 ¥${fmtAmount(d)} · 整桌相对多拿`
+  if (d < 0) return `成交价比初始箱低 ¥${fmtAmount(-d)} · 整桌相对少拿`
   return '成交价与初始箱持平'
 })
 
-onMounted(() => audio.play('settle'))
+/** 结算入场：先播放开启初始箱动画，再揭晓金额并切入对比/奖金画面 */
+const reduceMotion =
+  typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+const introPhase = ref<'charge' | 'open' | 'done'>(reduceMotion ? 'done' : 'charge')
+let introOpenTimer: ReturnType<typeof setTimeout> | null = null
+let introDoneTimer: ReturnType<typeof setTimeout> | null = null
+function clearIntroTimers() {
+  if (introOpenTimer) clearTimeout(introOpenTimer)
+  if (introDoneTimer) clearTimeout(introDoneTimer)
+  introOpenTimer = null
+  introDoneTimer = null
+}
+function skipIntro() {
+  clearIntroTimers()
+  introPhase.value = 'done'
+}
+onMounted(() => {
+  audio.play('settle')
+  if (introPhase.value === 'done') return
+  introOpenTimer = setTimeout(() => {
+    if (introPhase.value === 'charge') introPhase.value = 'open'
+  }, 1150)
+  introDoneTimer = setTimeout(() => {
+    introOpenTimer = null
+    introDoneTimer = null
+    introPhase.value = 'done'
+  }, 3650)
+})
+onUnmounted(clearIntroTimers)
 </script>
 
 <template>
   <section class="scene active">
-    <CoinBurst v-if="st" :key="st.settledAt ?? st.employeePrize ?? 0" :amount-cents="st.employeePrize ?? 0" />
+    <CoinBurst
+      v-if="st && introPhase !== 'charge'"
+      :key="st.settledAt ?? st.employeePrize ?? 0"
+      :amount-cents="st.employeePrize ?? 0"
+    />
+
+    <!-- 结算开场：先开启初始箱、揭晓金额，再进入成交对比/奖金画面 -->
+    <Transition name="si-fade">
+      <div v-if="st && introPhase !== 'done'" class="settle-intro" :class="introPhase">
+        <div class="si-bg"></div>
+        <div class="si-top">
+          <span class="si-kicker">员工 {{ t.no }} 桌 · 初始箱 #{{ pad2(st.initialNo ?? 0) }}</span>
+          <div class="si-title">{{ introPhase === 'charge' ? '开 启 初 始 箱' : '初 始 箱 揭 晓' }}</div>
+        </div>
+        <div class="si-stage">
+          <div class="si-rays"></div>
+          <div class="si-glow"></div>
+          <div class="si-beam"></div>
+          <div class="si-flash"></div>
+          <img class="si-chest closed" :src="chestClosedSrc" alt="初始箱" />
+          <img class="si-chest opened" :src="chestOpenSrc" alt="初始箱已开启" />
+          <div class="si-amount"><span class="cur">¥</span>{{ fmtAmount(st.caseAmount) }}</div>
+        </div>
+        <div class="si-sub">
+          {{ introPhase === 'charge' ? '正在开启本桌所选初始箱…' : isDeal ? '初始箱金额已揭晓 · 即将进入对比' : '初始箱金额已揭晓 · 即将公布本桌奖金' }}
+        </div>
+        <button class="si-skip" type="button" data-screen-hit="1" @click="skipIntro">跳过动画</button>
+      </div>
+    </Transition>
+
     <div class="scene-head">
       <div class="scene-title"><span class="cn">本桌结算</span><span class="en">Settlement</span></div>
       <div class="scene-note">
@@ -55,7 +114,7 @@ onMounted(() => audio.play('settle'))
       </div>
     </div>
 
-    <div v-if="st" class="settle-layout settle-simple">
+    <div v-if="st && introPhase === 'done'" class="settle-layout settle-simple settle-reveal">
       <!-- 成交：成交金额 vs 初始箱金额，强对比大数字 -->
       <div v-if="isDeal" class="settle-faceoff">
         <div class="so-card offer">
@@ -64,7 +123,7 @@ onMounted(() => audio.play('settle'))
             <span class="so-badge">银行家报价</span>
           </div>
           <div class="so-v"><span class="cur">¥</span>{{ fmtAmount(st.bankerOffer) }}</div>
-          <div class="so-sub">员工桌最终奖金按成交金额发放 · 整桌 {{ t.voteBase ?? t.joined ?? 0 }} 人共享</div>
+          <div class="so-sub">成交金额归整桌所有，由本桌全体员工共同分配（不只是投票的人）</div>
         </div>
 
         <div class="so-mid">
@@ -79,10 +138,10 @@ onMounted(() => audio.play('settle'))
         <div class="so-card case">
           <div class="so-top">
             <span class="so-k">初 始 箱 金 额</span>
-            <span class="so-badge">#{{ pad2(st.initialNo) }} 揭晓</span>
+            <span class="so-badge">#{{ pad2(st.initialNo) }} 揭晓 · 未领取</span>
           </div>
           <div class="so-v"><span class="cur">¥</span>{{ fmtAmount(st.caseAmount) }}</div>
-          <div class="so-sub">员工所选初始箱内的真实金额 · 若继续开箱即按此金额发放</div>
+          <div class="so-sub">员工一开始选中的初始箱里装的钱；本桌选择成交后仅用于对照，不作为奖金发放</div>
         </div>
       </div>
 
@@ -95,13 +154,13 @@ onMounted(() => audio.play('settle'))
         <div class="ss-v"><span class="cur">¥</span>{{ fmtAmount(st.employeePrize) }}</div>
         <div class="ss-sub">
           <template v-if="early">
-            累计开满 {{ session.config.earlyOpenAfter ?? 5 }} 箱，开启初始箱 #{{ pad2(st.initialNo) }} · 按箱内金额直接发放 · 整桌 {{ t.voteBase ?? t.joined ?? 0 }} 人共享
+            累计开满 {{ session.config.earlyOpenAfter ?? 5 }} 箱后提前开启初始箱 #{{ pad2(st.initialNo) }} · 箱内金额作为本桌奖金，由整桌员工共同分配（不只是投票的人）
           </template>
           <template v-else-if="autoFinal">
-            11 箱全部开满 · 初始箱 #{{ pad2(st.initialNo) }} 金额 ¥{{ fmtAmount(st.caseAmount) }} 直接发放
+            11 箱全部开满 · 初始箱 #{{ pad2(st.initialNo) }} 金额 ¥{{ fmtAmount(st.caseAmount) }} 作为本桌奖金，由整桌员工共同分配
           </template>
           <template v-else>
-            桌代表选择继续开箱 · 初始箱 #{{ pad2(st.initialNo) }} 金额 ¥{{ fmtAmount(st.caseAmount) }} 直接发放
+            桌代表选择继续开箱 · 初始箱 #{{ pad2(st.initialNo) }} 金额 ¥{{ fmtAmount(st.caseAmount) }} 作为本桌奖金，由整桌员工共同分配
           </template>
         </div>
       </div>

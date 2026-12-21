@@ -1325,3 +1325,124 @@
 .settle-simple .next-hint { font-size: 17px; }
 .settle-simple .settle-actions .btn-start-next { font-size: 19px; padding: 10px 26px; }
 .settle-simple .btn-back-standby { padding: 10px 22px; font-size: 16px; }
+
+/* ---------- 结算开场：开启初始箱动画，再进入成交对比 / 奖金揭晓 ---------- */
+.settle-intro {
+  position: absolute; inset: 0; z-index: 30; overflow: hidden;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+  color: var(--ivory);
+}
+.si-bg {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(58% 56% at 50% 48%, rgba(255, 214, 138, .16), transparent 64%),
+    radial-gradient(120% 112% at 50% 46%, rgba(74, 16, 20, .93), rgba(10, 3, 5, .985));
+  animation: siBgIn .45s ease both;
+}
+.si-top { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: -8px; }
+.si-kicker { font-size: 15px; letter-spacing: 5px; color: var(--gold-300); }
+.si-title {
+  font-family: var(--f-serif); font-size: 44px; font-weight: 700; letter-spacing: 12px; padding-left: 12px;
+  background: linear-gradient(178deg, #fff9e8 6%, #f6d99a 46%, #d3a14b 88%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 8px 24px rgba(240, 201, 122, .25));
+}
+.si-stage { position: relative; z-index: 2; width: min(760px, 60vw); height: clamp(300px, 42vh, 430px); display: grid; place-items: center; margin-top: 6px; }
+.si-chest { grid-area: 1 / 1; height: auto; object-fit: contain; user-select: none; pointer-events: none; }
+.si-chest.closed { width: clamp(200px, 24vh, 270px); filter: drop-shadow(0 18px 30px rgba(0, 0, 0, .55)); transform-origin: 50% 82%; }
+.settle-intro.charge .si-chest.closed { animation: siChargeShake .36s ease-in-out infinite; }
+.settle-intro.open .si-chest.closed { animation: siChestAway .32s ease-out forwards; }
+.si-chest.opened {
+  width: clamp(250px, 32vh, 360px); opacity: 0; transform: translateY(26px) scale(.72);
+  filter: drop-shadow(0 22px 44px rgba(0, 0, 0, .5)) drop-shadow(0 0 34px rgba(255, 210, 120, .45));
+}
+.settle-intro.open .si-chest.opened { animation: siChestOpen .72s cubic-bezier(.15, .85, .25, 1.15) .04s forwards; }
+.si-glow {
+  position: absolute; width: 340px; height: 340px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 225, 150, .42), rgba(255, 150, 70, .16) 46%, transparent 70%);
+  filter: blur(6px); animation: siGlowPulse 1.05s ease-in-out infinite;
+}
+.settle-intro.open .si-glow { width: 560px; height: 560px; animation: siGlowBurst 2.2s ease-out both; }
+.si-rays {
+  position: absolute; width: 860px; height: 860px; border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg, rgba(255, 226, 166, .27) 0deg 5deg, transparent 5deg 15deg);
+  -webkit-mask-image: radial-gradient(circle, #000 0%, rgba(0, 0, 0, .65) 34%, transparent 70%);
+  mask-image: radial-gradient(circle, #000 0%, rgba(0, 0, 0, .65) 34%, transparent 70%);
+  opacity: 0;
+}
+.settle-intro.open .si-rays { animation: siRays .45s ease-out both, siRaysSpin 6s linear .45s infinite; }
+.si-beam {
+  position: absolute; bottom: 50%; width: 230px; height: clamp(220px, 30vh, 340px);
+  background: linear-gradient(0deg, rgba(255, 236, 186, .62), rgba(255, 220, 140, .14) 55%, transparent);
+  clip-path: polygon(40% 100%, 60% 100%, 100% 0, 0 0);
+  filter: blur(5px); transform-origin: 50% 100%; opacity: 0;
+}
+.settle-intro.open .si-beam { animation: siBeam .85s cubic-bezier(.2, .8, .25, 1) .08s both; }
+.si-flash {
+  position: absolute; width: 520px; height: 520px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 248, 225, .85), rgba(255, 222, 150, .28) 40%, transparent 70%);
+  opacity: 0; pointer-events: none;
+}
+.settle-intro.open .si-flash { animation: siFlash .65s ease-out .04s both; }
+.si-amount {
+  position: absolute; top: 2%; left: 50%; z-index: 3; opacity: 0;
+  transform: translate(-50%, 26px) scale(.45);
+  font-family: var(--f-num); font-size: clamp(54px, 9.5vh, 108px); font-weight: 800; line-height: 1;
+  color: #fff4d6; text-shadow: 0 0 34px rgba(255, 220, 140, .65), 0 8px 22px rgba(0, 0, 0, .5);
+  white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.si-amount .cur { font-size: .42em; opacity: .86; margin-right: 3px; }
+.settle-intro.open .si-amount { animation: siAmountIn .78s cubic-bezier(.16, .92, .28, 1.18) .22s forwards; }
+.si-sub { position: relative; z-index: 2; margin-top: 2px; font-size: 16px; letter-spacing: 3px; color: var(--ink-2); }
+.si-skip {
+  position: absolute; right: 36px; bottom: 28px; z-index: 3; appearance: none; cursor: pointer;
+  border-radius: 999px; padding: 8px 18px; font-family: var(--f-sans); font-size: 13px; letter-spacing: 2px;
+  color: var(--ink-3); border: 1px solid rgba(240, 201, 122, .3); background: rgba(0, 0, 0, .25);
+  transition: border-color .2s, color .2s;
+}
+.si-skip:hover { color: var(--gold-200); border-color: rgba(240, 201, 122, .65); }
+.si-fade-leave-active { transition: opacity .58s ease, transform .58s ease; pointer-events: none; }
+.si-fade-leave-to { opacity: 0; transform: scale(1.035); }
+
+/* 对比 / 奖金内容在开箱动画后依次入场 */
+.settle-reveal .so-card.offer { animation: settleCardIn .68s cubic-bezier(.2, .86, .3, 1.04) .12s both; }
+.settle-reveal .so-card.case { animation: settleCardIn .68s cubic-bezier(.2, .86, .3, 1.04) .26s both; }
+.settle-reveal .so-mid { animation: settleMidIn .55s ease .38s both; }
+.settle-reveal .settle-single { animation: settleCardIn .72s cubic-bezier(.2, .86, .3, 1.04) .12s both; }
+.settle-reveal .next-hint,
+.settle-reveal .settle-actions { animation: settleFootIn .52s ease .52s both; }
+
+@keyframes siBgIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes siChargeShake {
+  0%, 100% { transform: translate(0, 0) rotate(0); }
+  20% { transform: translate(-3px, 1px) rotate(-1.1deg) scale(1.015); }
+  40% { transform: translate(3px, -1px) rotate(1.1deg) scale(1.02); }
+  60% { transform: translate(-2px, -2px) rotate(-.7deg) scale(1.035); }
+  80% { transform: translate(2px, 1px) rotate(.7deg) scale(1.02); }
+}
+@keyframes siChestAway {
+  0% { opacity: 1; transform: scale(1); filter: drop-shadow(0 18px 30px rgba(0, 0, 0, .55)); }
+  100% { opacity: 0; transform: translateY(-8px) scale(1.18); filter: brightness(2.1) drop-shadow(0 0 40px rgba(255, 220, 140, .8)); }
+}
+@keyframes siChestOpen {
+  0% { opacity: 0; transform: translateY(26px) scale(.72); }
+  55% { opacity: 1; transform: translateY(-10px) scale(1.06); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes siGlowPulse { 0%, 100% { opacity: .55; transform: scale(.92); } 50% { opacity: 1; transform: scale(1.08); } }
+@keyframes siGlowBurst { 0% { opacity: 1; transform: scale(.75); } 28% { opacity: 1; transform: scale(1.22); } 100% { opacity: .58; transform: scale(1.36); } }
+@keyframes siRays { from { opacity: 0; transform: scale(.5); } to { opacity: .8; transform: scale(1); } }
+@keyframes siRaysSpin { to { transform: rotate(360deg); } }
+@keyframes siBeam { 0% { opacity: 0; transform: scaleY(.12); } 32% { opacity: .88; } 100% { opacity: .32; transform: scaleY(1); } }
+@keyframes siFlash { 0% { opacity: 0; transform: scale(.28); } 24% { opacity: .95; } 100% { opacity: 0; transform: scale(1.28); } }
+@keyframes siAmountIn {
+  0% { opacity: 0; transform: translate(-50%, 26px) scale(.45); }
+  55% { opacity: 1; transform: translate(-50%, -8px) scale(1.09); }
+  100% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+@keyframes settleCardIn {
+  from { opacity: 0; transform: translateY(26px) scale(.965); filter: blur(7px); }
+  to { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+}
+@keyframes settleMidIn { from { opacity: 0; transform: scale(.82); } to { opacity: 1; transform: scale(1); } }
+@keyframes settleFootIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
