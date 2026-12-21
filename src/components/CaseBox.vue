@@ -78,8 +78,25 @@ const particles = Array.from({ length: 16 }, (_, i) => ({
   size: 2 + (i % 3)
 }))
 
-/** 悬停未开箱时的金光乍现光束角度 */
-const goldRays = [0, 45, 90, 135, 180, 225, 270, 315]
+/** 悬停未开箱时：从箱盖缝隙向上乍现的金光光束 */
+const goldRays = [
+  { a: -68, h: 28 },
+  { a: -44, h: 38 },
+  { a: -22, h: 48 },
+  { a: 0, h: 56 },
+  { a: 22, h: 48 },
+  { a: 44, h: 38 },
+  { a: 68, h: 28 }
+]
+
+/** 箱体周围缓慢上浮的金色光尘 */
+const goldMotes = [
+  { left: 22, dx: -8, delay: 0, size: 4 },
+  { left: 35, dx: 6, delay: 180, size: 3 },
+  { left: 50, dx: -5, delay: 90, size: 5 },
+  { left: 64, dx: 7, delay: 260, size: 3 },
+  { left: 77, dx: -6, delay: 140, size: 4 }
+]
 </script>
 
 <template>
@@ -115,8 +132,28 @@ const goldRays = [0, 45, 90, 135, 180, 225, 270, 315]
       ></i>
     </span>
     <span class="chest-seam" aria-hidden="true"></span>
-    <span v-if="actionable && state === 'closed'" class="gold-burst" aria-hidden="true">
-      <i v-for="a in goldRays" :key="a" :style="{ '--a': a + 'deg', '--gd': (a % 90) + 'ms' }"></i>
+    <span v-if="actionable && state === 'closed'" class="chest-fx" aria-hidden="true">
+      <span class="chest-halo"></span>
+      <span class="seam-flare"></span>
+      <span class="gold-burst">
+        <i
+          v-for="(r, i) in goldRays"
+          :key="r.a"
+          :style="{ '--a': r.a + 'deg', '--h': r.h + 'px', '--gd': i * 55 + 'ms' }"
+        ></i>
+      </span>
+      <span class="gold-motes">
+        <b
+          v-for="(m, i) in goldMotes"
+          :key="i"
+          :style="{
+            '--mx': m.left + '%',
+            '--mdx': m.dx + 'px',
+            '--md': m.delay + 'ms',
+            '--ms': m.size + 'px'
+          }"
+        ></b>
+      </span>
     </span>
     <span v-if="state === 'opening'" class="burst"></span>
   </div>

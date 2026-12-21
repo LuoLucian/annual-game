@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { session } from '../store'
 import { fmtAmount, pad2 } from '../core/money'
 import { requestScreenAction, screenAction, screenBusy, screenControlOn } from '../core/actions'
 import CaseBox from '../components/CaseBox.vue'
+
+type DrawPhase = 'idle' | 'rolling' | 'locking' | 'flying' | 'done'
 
 const t = computed(
   () => session.tables.find((x) => x.no === session.currentTableNo) ?? session.tables[0]
@@ -16,14 +18,47 @@ const amounts = computed(() => {
   return session.config.caseAmounts.map((a) => a.amount)
 })
 
+/* 大屏抽取动画：12 个金额滚动 → 逐个锁定 → 缩小飞入右侧十二档奖池 */
+const drawing = ref(false)
+const drawPhase = ref<DrawPhase>('idle')
+const rollValues = ref<number[]>([])
+const lockedCount = ref(0)
+const justDrawn = ref(false)
+const rollGridEl = ref<HTMLElement | null>(null)
+const valueListEl = ref<HTMLElement | null>(null)
+
+let rollTimer: ReturnType<typeof setInterval> | null = null
+let justDrawnTimer: ReturnType<typeof setTimeout> | null = null
+let rollTarget: number[] | null = null
+let animating = false
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+const drawStageTitle = computed(() => {
+  if (drawPhase.value === 'locking') return '本桌 12 档奖金揭晓'
+  if (drawPhase.value === 'flying') return '正在写入本桌奖池'
+  return '正在抽取本桌 12 档奖金'
+})
+const drawStageTip = computed(() => {
+  if (drawPhase.value === 'locking') return '金额逐个锁定中…'
+  if (drawPhase.value === 'flying') return '即将落入大屏十二档奖池…'
+  return '12 个金额随机滚动中…'
+})
+
 /** 大屏点选初始箱：第一次点击弹确认，第二次点击确认后才提交（预算模式需先完成本桌金额抽取） */
 const canPick = computed(
-  () => screenControlOn.value && drawn.value && !initial.value && t.value.stage === 'selecting'
+  () =>
+    screenControlOn.value &&
+    drawn.value &&
+    !drawing.value &&
+    !initial.value &&
+    t.value.stage === 'selecting'
 )
 const canDraw = computed(
   () =>
     isBudget.value &&
     !drawn.value &&
+    !drawing.value &&
     t.value.stage === 'selecting' &&
     screenControlOn.value &&
     !screenBusy.value
@@ -34,10 +69,159 @@ function pick(c: { no: number; status: string }) {
   requestScreenAction('select', { caseNo: c.no })
 }
 
-function drawAmounts() {
-  if (!canDraw.value) return
-  void screenAction('draw_amounts')
+/** 滚动中的随机金额：未拿到结果时按基础档位随机缩放；拿到结果后围绕最终值抖动 */
+function jitterAmounts(target?: number[] | null): number[] {
+  if (!target) {
+    const base = session.config.caseAmounts.map((a) => a.amount)
+    const scale = 0.45 + Math.random() * 1.5
+    return base.map((v) =>
+      Math.max(500, Math.round((v * scale * (0.55 + Math.random() * 0.9)) / 500) * 500)
+    )
+  }
+  return target.map((v) =>
+    Math.max(500, Math.round((v * (0.52 + Math.random() * 0.92)) / 500) * 500)
+  )
 }
+
+function stopRollTimer() {
+  if (rollTimer) clearInterval(rollTimer)
+  rollTimer = null
+}
+
+function startRolling() {
+  stopRollTimer()
+  drawing.value = true
+  drawPhase.value = 'rolling'
+  rollTarget = null
+  lockedCount.value = 0
+  justDrawn.value = false
+  rollValues.value = jitterAmounts(null)
+  rollTimer = setInterval(() => {
+    rollValues.value = jitterAmounts(rollTarget)
+  }, 70)
+}
+
+function abortDraw() {
+  stopRollTimer()
+  drawing.value = false
+  drawPhase.value = 'idle'
+  rollTarget = null
+  lockedCount.value = 0
+}
+
+async function waitForTargets(timeoutMs = 2200): Promise<number[] | null> {
+  const end = Date.now() + timeoutMs
+  while (Date.now() < end) {
+    const arr = t.value.amounts
+    if (Array.isArray(arr) && arr.length >= 12) {
+      rollTarget = arr.slice().sort((a, b) => a - b)
+      return rollTarget
+    }
+    await sleep(40)
+  }
+  return null
+}
+
+async function flyToPanel(count: number) {
+  await nextTick()
+  const cells = Array.from(rollGridEl.value?.querySelectorAll<HTMLElement>('.dr-cell') ?? [])
+  const targets = Array.from(valueListEl.value?.querySelectorAll<HTMLElement>('span') ?? [])
+  if (!cells.length || cells.length !== count || targets.length !== count) {
+    await sleep(320)
+    return
+  }
+  drawPhase.value = 'flying'
+  let maxDur = 0
+  cells.forEach((el, i) => {
+    const target = targets[i]
+    if (!target) return
+    const r = el.getBoundingClientRect()
+    const tr = target.getBoundingClientRect()
+    if (!r.width || !tr.width) return
+    const dx = tr.left + tr.width / 2 - (r.left + r.width / 2)
+    const dy = tr.top + tr.height / 2 - (r.top + r.height / 2)
+    const scale = Math.max(0.22, Math.min(0.62, tr.height / r.height))
+    const delay = i * 22
+    maxDur = Math.max(maxDur, delay + 560)
+    el.animate(
+      [
+        { transform: 'translate(0, 0) scale(1)', opacity: 1, filter: 'blur(0)' },
+        { transform: `translate(${dx}px, ${dy}px) scale(${scale})`, opacity: 0.2, filter: 'blur(1px)' }
+      ],
+      { duration: 560, delay, easing: 'cubic-bezier(.22,.85,.3,1)', fill: 'forwards' }
+    )
+  })
+  await sleep(maxDur + 70)
+}
+
+async function runDrawReveal(startedAt: number) {
+  try {
+    const target = await waitForTargets(2200)
+    if (!target) {
+      abortDraw()
+      return
+    }
+    const elapsed = Date.now() - startedAt
+    if (elapsed < 1250) await sleep(1250 - elapsed)
+
+    // 逐个锁定 12 个金额
+    stopRollTimer()
+    drawPhase.value = 'locking'
+    for (let i = 0; i < target.length; i++) {
+      lockedCount.value = i + 1
+      rollValues.value = rollValues.value.map((v, idx) =>
+        idx <= i
+          ? target[idx]
+          : Math.max(500, Math.round((target[idx] * (0.5 + Math.random() * 0.9)) / 500) * 500)
+      )
+      await sleep(72)
+    }
+    rollValues.value = target.slice()
+    lockedCount.value = target.length
+    await sleep(340)
+
+    // 缩小飞入大屏右侧十二档奖池的每个金额格
+    await flyToPanel(target.length)
+    drawing.value = false
+    drawPhase.value = 'done'
+    justDrawn.value = true
+    if (justDrawnTimer) clearTimeout(justDrawnTimer)
+    justDrawnTimer = setTimeout(() => {
+      justDrawn.value = false
+    }, 1300)
+  } finally {
+    stopRollTimer()
+    animating = false
+  }
+}
+
+async function drawAmounts() {
+  if (!canDraw.value || animating) return
+  animating = true
+  startRolling()
+  const startedAt = Date.now()
+  const ok = await screenAction('draw_amounts')
+  if (!ok) {
+    abortDraw()
+    animating = false
+    return
+  }
+  await runDrawReveal(startedAt)
+}
+
+/** 后台兜底点击抽取时，大屏同样播放抽取动画 */
+watch(drawn, (now, prev) => {
+  if (isBudget.value && now && !prev && !animating) {
+    animating = true
+    startRolling()
+    void runDrawReveal(Date.now())
+  }
+})
+
+onUnmounted(() => {
+  stopRollTimer()
+  if (justDrawnTimer) clearTimeout(justDrawnTimer)
+})
 </script>
 
 <template>
@@ -53,8 +237,14 @@ function drawAmounts() {
       </div>
     </div>
 
-    <div class="select-grid" :class="{ 'draw-locked': isBudget && !drawn }">
-      <div v-if="isBudget && !drawn" class="draw-gate">
+    <div
+      class="select-grid"
+      :class="{
+        'draw-locked': isBudget && (!drawn || drawing),
+        'just-drawn': justDrawn
+      }"
+    >
+      <div v-if="isBudget && !drawn && !drawing" class="draw-gate">
         <div class="dg-kicker">预 算 动 态 档 位 · 每桌仅 1 次</div>
         <div class="dg-title">抽取本桌 12 档奖金</div>
         <p class="dg-desc">
@@ -74,6 +264,25 @@ function drawAmounts() {
         </button>
         <p v-if="!screenControlOn" class="dg-tip">大屏操作模式已关闭，请在后台点击「抽取本桌金额」</p>
       </div>
+
+      <!-- 抽取动画：12 个金额随机滚动 → 逐个锁定 → 缩小飞入右侧奖池 -->
+      <div v-else-if="drawing" class="draw-stage" :class="'phase-' + drawPhase">
+        <div class="ds-kicker">预算动态档位 · 员工 {{ t.no }} 桌</div>
+        <div class="ds-title">{{ drawStageTitle }}</div>
+        <div ref="rollGridEl" class="dr-grid">
+          <div
+            v-for="(v, i) in rollValues"
+            :key="i"
+            class="dr-cell"
+            :class="{ locked: i < lockedCount, active: i === lockedCount }"
+          >
+            <span class="dr-cur">¥</span>
+            <span class="dr-num">{{ fmtAmount(v) }}</span>
+          </div>
+        </div>
+        <p class="ds-tip">{{ drawStageTip }}</p>
+      </div>
+
       <div class="case-grid">
         <CaseBox
           v-for="c in t.cases"
@@ -109,11 +318,12 @@ function drawAmounts() {
           <div v-if="isBudget && !drawn" class="value-list pending">
             <span class="pending-pill">等待本桌抽取金额</span>
           </div>
-          <div v-else class="value-list">
+          <div v-else ref="valueListEl" class="value-list" :class="{ 'just-drawn': justDrawn }">
             <span
               v-for="(a, i) in amounts"
               :key="a + '-' + i"
               :class="{ max: i === amounts.length - 1, used: t.cases.find((c) => c.amount === a && c.status === 'opened') }"
+              :style="justDrawn ? { animationDelay: i * 32 + 'ms' } : undefined"
             >
               {{ fmtAmount(a) }}
             </span>

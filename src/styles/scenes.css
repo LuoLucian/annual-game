@@ -1519,6 +1519,59 @@
   color: var(--ink-3); font-size: 15px; letter-spacing: 2px;
 }
 
+/* 预算动态模式：12 个金额滚动抽取 → 逐个锁定 → 缩小飞入右侧奖池 */
+.draw-stage {
+  position: absolute; inset: -8px; z-index: 22; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 10px; padding: 26px; border-radius: 22px;
+  background: radial-gradient(circle at 50% 44%, rgba(56, 20, 14, .78), rgba(10, 4, 6, .86) 72%);
+  backdrop-filter: blur(3px);
+}
+.ds-kicker { font-size: 14px; letter-spacing: 5px; color: var(--gold-200); opacity: .92; }
+.ds-title {
+  font-family: var(--f-serif); font-size: clamp(30px, 3.2vw, 42px); font-weight: 700;
+  letter-spacing: 4px; color: #fff3d6; text-shadow: 0 0 26px rgba(255, 206, 116, .32);
+}
+.dr-grid {
+  margin-top: 14px; width: min(840px, 88%);
+  display: grid; grid-template-columns: repeat(4, minmax(140px, 1fr)); gap: 11px 12px;
+}
+.dr-cell {
+  display: flex; align-items: baseline; justify-content: center; gap: 3px;
+  min-height: 62px; padding: 9px 10px; border-radius: 11px;
+  border: 1px solid rgba(240, 201, 122, .22);
+  background: linear-gradient(180deg, rgba(55, 20, 18, .88), rgba(24, 9, 10, .94));
+  color: var(--gold-100); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06);
+  transition: border-color .16s ease, box-shadow .16s ease;
+}
+.dr-cur { font-size: 13px; color: var(--gold-200); opacity: .68; font-family: var(--f-num); }
+.dr-num {
+  font-family: var(--f-num); font-weight: 700; font-size: 25px; line-height: 1;
+  font-variant-numeric: tabular-nums; letter-spacing: .5px; white-space: nowrap;
+}
+.dr-cell:not(.locked) .dr-num { opacity: .82; filter: blur(.25px); }
+.dr-cell.active { border-color: rgba(255, 224, 158, .68); background: linear-gradient(180deg, rgba(84, 31, 22, .92), rgba(32, 12, 12, .96)); }
+.dr-cell.locked {
+  border-color: rgba(255, 232, 170, .88);
+  color: #fff4d4;
+  box-shadow: 0 0 18px rgba(255, 202, 92, .32), inset 0 0 14px rgba(255, 208, 110, .16);
+  animation: cellLockPop .26s ease-out both;
+}
+@keyframes cellLockPop {
+  0% { transform: scale(1.12); border-color: #fff7df; box-shadow: 0 0 28px rgba(255, 216, 120, .8); }
+  100% { transform: scale(1); }
+}
+.ds-tip { margin: 10px 0 0; font-size: 14px; letter-spacing: 2px; color: var(--ink-3); }
+
+/* 抽取完成后飞入奖池，金额落到剩余金额格子时金色落定 */
+.value-list.just-drawn span {
+  animation: valueLanded .48s cubic-bezier(.2, .85, .3, 1.18) both;
+}
+@keyframes valueLanded {
+  0% { opacity: .12; transform: translateY(-8px) scale(.52); color: #fff8e2; box-shadow: 0 0 18px rgba(255, 212, 112, .9); }
+  58% { opacity: 1; transform: translateY(1px) scale(1.06); box-shadow: 0 0 12px rgba(255, 200, 92, .42); }
+  100% { opacity: 1; transform: translateY(0) scale(1); box-shadow: none; }
+}
+
 /* AI 分析页：右上角返回按钮（员工侧分析可随时返回报价页） */
 .ai-head-right { display: flex; align-items: center; gap: 18px; }
 .ai-back-btn {

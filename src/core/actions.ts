@@ -115,6 +115,7 @@ export async function screenAction(
   syncBusy()
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), 6000)
+  let success = false
   try {
     const res = await fetch(url, {
       method: 'POST',
@@ -124,6 +125,7 @@ export async function screenAction(
     })
     const data = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null
     if (!res.ok || !data?.ok) notifyScreen(data?.error ?? '操作没成功，请用后台按钮兜底')
+    else success = true
   } catch {
     notifyScreen('现场服务没响应，请用后台按钮兜底')
   } finally {
@@ -131,4 +133,5 @@ export async function screenAction(
     inflight.delete(key)
     syncBusy()
   }
+  return success
 }
