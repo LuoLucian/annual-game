@@ -3,10 +3,10 @@ import { params, session } from '../store'
 
 /**
  * 大屏直接操作（PRD v3.4）：
- * - 只允许「选初始箱 / 开箱 / 使用 AI」三个动作，且必须由后台开启「大屏操作模式」；
+ * - 允许「选初始箱 / 开箱 / 使用 AI / 成交 / 不成交」，且必须由后台开启「大屏操作模式」；
  * - 默认关闭，10 分钟无操作由服务端自动关闭，关闭后恢复系统光标与后台按钮流程；
  * - 每个动作两次点击确认：第一次点目标弹出确认条，第二次点「确认」才真正提交；
- * - 大屏发出的请求带 X-Screen-Source，报价 / 决策 / 结算等写接口对 screen 返回 403。
+ * - 大屏发出的请求带 X-Screen-Source，报价 / 结算等后台写接口对 screen 返回 403。
  */
 export const screenActionsEnabled = !!params.ws
 export const screenBusy = ref(false)
@@ -17,7 +17,7 @@ export const screenControlOn = computed(
   () => screenActionsEnabled && !!session.screenControl?.enabled
 )
 
-export type ScreenActionKind = 'select' | 'open' | 'ai'
+export type ScreenActionKind = 'select' | 'open' | 'ai' | 'deal' | 'no_deal'
 
 export interface ScreenRequest {
   kind: ScreenActionKind

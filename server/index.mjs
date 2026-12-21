@@ -1126,9 +1126,9 @@ const server = http.createServer(async (req, res) => {
       if (!table) return fail(res, 404, '桌号不存在')
       if (table.no !== store.state.currentTableNo) return fail(res, 409, '当前不是本桌挑战')
       const action = String(body.action ?? '')
-      // 只允许三个动作：选初始箱 / 开箱 / 使用 AI
-      if (action !== 'select' && action !== 'open' && action !== 'ai') {
-        return fail(res, 403, '大屏只允许选箱、开箱与使用 AI')
+      // 允许动作：选初始箱 / 开箱 / 使用 AI / 桌代表成交或不成交
+      if (action !== 'select' && action !== 'open' && action !== 'ai' && action !== 'deal' && action !== 'no_deal') {
+        return fail(res, 403, '大屏只允许选箱、开箱、使用 AI 与成交决策')
       }
       // 每次有效操作刷新空闲计时（不写事件、不写审计，仅续期）
       const touch = () => {
@@ -1170,6 +1170,23 @@ const server = http.createServer(async (req, res) => {
 
       if (action === 'ai') {
         const result = await runAi(table.no, 'screen')
+        if (result.ok) touch()
+        return result.ok ? ok(res) : fail(res, 409, result.error)
+      }
+
+      if (action === 'deal' || action === 'no_deal') {
+        if (table.stage !== 'offered') {
+          return fail(res, 409, '当前没有待决报价，暂不能选择成交或不成交')
+        }
+        const label = action === 'deal' ? '成交' : '不成交（继续开箱）'
+        const result = store.commit(
+          {
+            type: 'representative_decision',
+            tableNo: table.no,
+            decision: action === 'deal' ? 'deal' : 'no_deal'
+          },
+          { actor: 'screen', detail: `大屏桌代表确认${label}` }
+        )
         if (result.ok) touch()
         return result.ok ? ok(res) : fail(res, 409, result.error)
       }

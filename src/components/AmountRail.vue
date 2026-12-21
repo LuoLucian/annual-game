@@ -15,7 +15,7 @@ const left = computed(() => tiers.value.filter((t) => !t.out).length)
   <div class="tier-rail">
     <div class="lbl">
       <span class="t">剩 余 金 额</span>
-      <span class="s">员工 {{ current?.no ?? 1 }} 桌 · 剩 {{ left }} / {{ tiers.length }} 档</span>
+      <span class="s">员工 {{ current?.no ?? 1 }} 桌 · 剩 <b>{{ left }}</b> / {{ tiers.length }} 档</span>
     </div>
     <div class="tier-grid">
       <span v-for="(t, i) in tiers" :key="i" class="tier-chip" :class="{ out: t.out }">

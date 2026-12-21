@@ -42,28 +42,53 @@
   filter: drop-shadow(0 6px 12px rgba(0, 0, 0, .55)) drop-shadow(0 0 9px rgba(240, 201, 122, .32));
 }
 .screen-cursor.hidden { opacity: 0; }
-.screen-cursor svg { display: block; position: relative; transition: transform .14s cubic-bezier(.2, .8, .3, 1.2); transform-origin: 4.5px 2.4px; }
-.screen-cursor.hover svg { transform: scale(1.06); }
-.screen-cursor .cur-hand { transform-origin: 11.5px 4px; }
+.screen-cursor svg { display: block; position: relative; transition: transform .16s cubic-bezier(.2, .8, .3, 1.25); transform-origin: 15px 21px; }
+.screen-cursor.hover svg { transform: scale(1.1) rotate(-2deg); }
 
 .cur-aura {
-  position: absolute; left: -24px; top: -24px; width: 70px; height: 70px; border-radius: 50%;
+  position: absolute; left: -20px; top: -14px; width: 68px; height: 68px; border-radius: 50%;
   background:
-    radial-gradient(circle, rgba(255, 224, 158, .24) 0%, rgba(200, 44, 58, .14) 36%, rgba(200, 44, 58, 0) 68%);
-  filter: blur(1.5px); opacity: .8; pointer-events: none;
+    radial-gradient(circle, rgba(255, 226, 164, .26) 0%, rgba(200, 44, 58, .15) 38%, rgba(200, 44, 58, 0) 68%);
+  filter: blur(1.5px); opacity: .82; pointer-events: none;
   transition: opacity .18s, transform .18s;
 }
-.screen-cursor.hover .cur-aura { opacity: 1; transform: scale(1.1); }
+.screen-cursor.hover .cur-aura { opacity: 1; transform: scale(1.14); }
 
-.cur-arrow .cur-body { fill: url(#curArrowFill); stroke: url(#curArrowEdge); stroke-width: 1.8; stroke-linejoin: round; }
-.cur-arrow .cur-shine { fill: none; stroke: #ffe9b8; stroke-width: 1.05; stroke-linecap: round; opacity: .72; }
-.cur-arrow .cur-vein { fill: none; stroke: #f6d79b; stroke-width: .9; stroke-linecap: round; opacity: .5; }
-.cur-arrow .cur-gem { fill: #fff0c6; stroke: #8a1220; stroke-width: .7; }
+/* 羊首：鎏金角、玉白毛、象牙面、朱砂印 */
+.cur-sheep .horn-dark { fill: none; stroke: url(#sheepHornDark); stroke-width: 3.6; stroke-linecap: round; stroke-linejoin: round; }
+.cur-sheep .horn-gold { fill: none; stroke: url(#sheepHorn); stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; }
+.cur-sheep .sheep-wool circle,
+.cur-sheep .sheep-wool ellipse { fill: url(#sheepWool); stroke: #b98d4c; stroke-width: .35; }
+.cur-sheep .sheep-face { fill: url(#sheepFace); stroke: #b98d4c; stroke-width: .55; }
+.cur-sheep .face-shine { fill: none; stroke: #fffdf7; stroke-width: .8; stroke-linecap: round; opacity: .72; }
+.cur-sheep .sheep-mark { fill: #d53745; stroke: #ffe9bd; stroke-width: .35; }
+.cur-sheep .sheep-eye { fill: #3a0a10; }
+.cur-sheep .eye-glint { fill: #fff8e8; }
+.cur-sheep .sheep-nose { fill: #c92b3a; }
+.cur-sheep .sheep-collar { fill: none; stroke: #b92333; stroke-width: 1.35; stroke-linecap: round; }
+.cur-sheep .sheep-bell { fill: url(#sheepBell); stroke: #8a5a1c; stroke-width: .45; }
+.cur-sheep .bell-slit { fill: none; stroke: #7d4a12; stroke-width: .55; stroke-linecap: round; }
 
-.cur-hand .hand-body { fill: url(#curHandFill); stroke: url(#curHandEdge); stroke-width: 1.45; stroke-linejoin: round; }
-.cur-hand .hand-shine { fill: none; stroke: #fff8e8; stroke-width: .95; stroke-linecap: round; opacity: .62; }
-.cur-hand .hand-palm { fill: none; stroke: #8a5a1c; stroke-width: .85; stroke-linecap: round; opacity: .4; }
-.cur-hand .hand-gem { fill: #fff0c6; stroke: #7d111c; stroke-width: .65; }
+/* 星屑拖尾：外圈定位，内层做位移/缩放/旋转，避免与 inline transform 冲突 */
+.cur-trail { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
+.cur-trail i {
+  position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; display: block;
+  background: radial-gradient(circle at 36% 34%, #fff9e8 0%, #f3cd80 44%, rgba(214, 150, 50, 0) 74%);
+  clip-path: polygon(50% 0%, 61% 38%, 100% 50%, 61% 62%, 50% 100%, 39% 62%, 0% 50%, 39% 38%);
+  filter: drop-shadow(0 0 6px rgba(244, 207, 133, .6));
+  animation: curTrailFly .74s cubic-bezier(.16, .7, .3, 1) forwards;
+}
+.cur-trail.tone-1 i {
+  background: radial-gradient(circle at 36% 34%, #fff1e8 0%, #ff8f80 44%, rgba(200, 44, 58, 0) 74%);
+  filter: drop-shadow(0 0 6px rgba(255, 121, 130, .5));
+}
+.cur-trail.tone-2 i {
+  background: radial-gradient(circle at 36% 34%, #ffffff 0%, #ffe7ad 46%, rgba(240, 201, 122, 0) 76%);
+}
+@keyframes curTrailFly {
+  0% { transform: translate(0, 0) scale(var(--s, 1)) rotate(0deg); opacity: .95; }
+  100% { transform: translate(var(--dx, 0), var(--dy, -8px)) scale(.12) rotate(95deg); opacity: 0; }
+}
 
 .screen-ripple { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
 .screen-ripple i {
@@ -115,6 +140,18 @@
   border: 1px solid rgba(255, 122, 134, .3); background: rgba(120, 16, 26, .26);
 }
 .ac-card.open .ac-warn { color: #ffd0c4; border-color: rgba(255, 122, 100, .48); }
+.ac-card.deal .ac-title { color: #b9ffe7; }
+.ac-card.nodeal .ac-title { color: #ffc3c9; }
+.ac-card.deal .ac-btn.gold {
+  color: #0c2a1f; border-color: rgba(112, 244, 196, .8);
+  background: linear-gradient(160deg, #d9ffef, #5cf0bb 55%, #2cc490);
+  box-shadow: 0 10px 26px rgba(46, 211, 154, .28);
+}
+.ac-card.nodeal .ac-btn.gold {
+  color: #2a070c; border-color: rgba(255, 150, 160, .8);
+  background: linear-gradient(160deg, #ffd2cc, #ff7b88 55%, #c73245);
+  box-shadow: 0 10px 26px rgba(255, 77, 95, .24);
+}
 .ac-actions { display: grid; grid-template-columns: 1fr 1.3fr; gap: 14px; }
 .ac-btn {
   appearance: none; cursor: pointer; border-radius: 10px; padding: 16px 10px;

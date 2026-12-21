@@ -132,9 +132,9 @@ function renderConsole() {
   const hints = {
     waiting: '点击下方任意箱子即可代桌代表选择初始箱，或点击「开始本桌」。',
     selecting: '等待桌代表选箱：点击任意箱子作为初始箱。',
-    opening: `开箱中：已开 ${openedTotal} / ${openTotal} 箱。上一箱开完即可继续开下一箱；银行家可随时在手机端点「我要报价」叫停。`,
+    opening: `开箱中：已开 ${openedTotal} / ${openTotal} 箱。上一箱开完即可继续开下一箱；开满前 ${S.session.config.openPerRound?.[0] ?? 3} 箱后银行家可在手机端点「我要报价」叫停。`,
     called: `银行家已叫停（已开 ${openedTotal} / ${openTotal} 箱）：本桌开箱暂停，等待银行家提交报价；可在右侧「撤销叫停」恢复开箱。`,
-    offered: r.status === 'open' ? `第 ${r.offerVersion} 次报价投票进行中：员工可自由切换选择、点「提交」即锁定；改价或重开会作废旧票并重新开放投票（本版本重开剩 ${r.reopenLeft ?? 0} 次）。` : '本次报价投票已锁定。',
+    offered: r.status === 'open' ? `第 ${r.offerVersion} 次报价投票进行中：员工提交即锁定、不可改票；改价或重开会作废旧票并重新开放投票（本版本重开剩 ${r.reopenLeft ?? 0} 次）。` : '本次报价投票已锁定。',
     decided: `桌代表已确认${t.decision === 'no_deal' ? '继续开箱' : '成交'}，可确认结算。`,
     settled: t.settle?.earlyOpen
       ? `本桌已提前开箱（累计开满 ${earlyNeed} 箱），按箱内金额结算：员工奖金 ${t.settle ? money(t.settle.employeePrize) : '—'}；${
@@ -231,7 +231,7 @@ function renderConsole() {
       <button class="btn sm" data-act="clearVotes" ${r.status === 'open' ? '' : 'disabled'}>清空本次投票</button>
       <button class="btn sm" data-act="reopen" ${r.status === 'locked' && (r.reopenLeft ?? 0) > 0 ? '' : 'disabled'}>重新开放本次投票（剩 ${r.reopenLeft ?? 0} 次）</button>
     </div>`
-    + `<p class="muted" style="margin:10px 0 0">投票规则：员工可自由切换选择，点「提交」立即锁定；重开按报价版本计数（每版本 ${S.session.config.reopenPerVersion ?? 1} 次），重开后旧票作废、比例清零。</p>`
+    + `<p class="muted" style="margin:10px 0 0">投票规则：员工点「提交」立即锁定、不可改票；重开按报价版本计数（每版本 ${S.session.config.reopenPerVersion ?? 1} 次），重开后旧票作废、比例清零。</p>`
 
   $('rounds').innerHTML =
     (t.rounds

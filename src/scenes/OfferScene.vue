@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { session, now } from '../store'
 import { fmtAmount, fmtSignedMoney, hhmm, mmss } from '../core/money'
 import { currentRound, remainingCases } from '../core/match'
+import { aiSummary, recommendationCn, recommendationText } from '../core/ai'
 import { roundLabelSpaced } from '../core/view-labels'
 import { requestScreenAction, screenControlOn, screenBusy } from '../core/actions'
 import Amount from '../components/Amount.vue'
@@ -44,6 +45,22 @@ const aiReady = computed(
 function useAi() {
   if (!aiReady.value || screenBusy.value) return
   requestScreenAction('ai')
+}
+
+/** AI 分析返回报价页后保留结论：大屏持续可见，直到进入决策/下一轮 */
+const aiReport = computed(() => round.value.offer != null ? t.value.ai ?? null : null)
+const aiBasedVersion = computed(
+  () => aiReport.value?.offerVersion ?? t.value.aiOfferVersion ?? offerVersion.value
+)
+
+/** 大屏桌代表决策：银行家报价待决时，可直接选择成交 / 不成交（点击后二次确认） */
+const showDecision = computed(
+  () => screenControlOn.value && t.value.stage === 'offered' && round.value.offer != null
+)
+const decisionReady = computed(() => showDecision.value && !screenBusy.value)
+function decide(decision: 'deal' | 'no_deal') {
+  if (!decisionReady.value) return
+  requestScreenAction(decision)
 }
 const dealPct = computed(() => (voted.value ? Math.round((dealCount.value / voted.value) * 100) : 0))
 const noDealPct = computed(() => (voted.value ? 100 - dealPct.value : 0))
@@ -119,8 +136,21 @@ watch(voted, (n, p) => {
           </div>
         </div>
 
+        <!-- AI 辅助决策：分析完成返回大屏后常驻展示 -->
+        <div v-if="aiReport" class="ai-verdict" :class="aiReport.recommendation">
+          <div class="av-head">
+            <span class="av-tag">AI 辅 助 决 策</span>
+            <span class="av-ver">基于第 {{ aiBasedVersion }} 次报价 · 置信度 {{ aiReport.confidence }}</span>
+          </div>
+          <div class="av-main">
+            <span class="av-cn">{{ recommendationCn(aiReport) }}</span>
+            <span class="av-en">{{ recommendationText(aiReport) }}</span>
+          </div>
+          <p class="av-why">{{ aiSummary(aiReport) }}</p>
+        </div>
+
         <button
-          v-if="screenControlOn"
+          v-else-if="screenControlOn"
           class="ai-action"
           type="button"
           data-screen-hit="1"
@@ -130,6 +160,36 @@ watch(voted, (n, p) => {
           <span class="t">{{ aiLeft > 0 ? 'AI 分析' : 'AI 次数已用完' }}</span>
           <span class="s">本桌 {{ session.config.aiPerTable ?? 1 }} 次 · 剩 {{ aiLeft }} 次 · 点两次确认</span>
         </button>
+
+        <!-- 大屏桌代表决策：成交 / 不成交 -->
+        <div v-if="showDecision" class="decision-bar">
+          <div class="db-label">
+            <span class="k">桌 代 表 决 策</span>
+            <span class="s">点击后需再确认一次</span>
+          </div>
+          <div class="db-btns">
+            <button
+              class="dec-btn deal"
+              type="button"
+              data-screen-hit="1"
+              :disabled="!decisionReady"
+              @click="decide('deal')"
+            >
+              <span class="t">成 交</span>
+              <span class="s">接受 ¥{{ fmtAmount(offer) }} 报价</span>
+            </button>
+            <button
+              class="dec-btn nodeal"
+              type="button"
+              data-screen-hit="1"
+              :disabled="!decisionReady"
+              @click="decide('no_deal')"
+            >
+              <span class="t">不 成 交</span>
+              <span class="s">拒绝报价 · 继续开箱</span>
+            </button>
+          </div>
+        </div>
       </div>
 
       <div class="vote-panel">
@@ -194,9 +254,9 @@ watch(voted, (n, p) => {
           <div class="vote-side">
             <div class="vote-rules">
               <span class="r">银行家报价后自动开放，无需后台手动开始</span>
-              <span class="r">本批内可改票，同一员工只计 1 票</span>
+              <span class="r">提交即锁定，同一员工仅 1 票、不可改票</span>
               <span class="r">银行家改价后旧票作废，需重新投票</span>
-              <span class="r">桌代表确认后锁定，结果仅作参考</span>
+              <span class="r">桌代表确认成交 / 不成交后锁定，结果仅作参考</span>
             </div>
 
             <div class="vote-time">
@@ -205,7 +265,7 @@ watch(voted, (n, p) => {
               <div>
                 <span class="k">投 票 状 态</span>
                 <span class="v" :style="{ color: locked ? 'var(--gold-200)' : 'var(--deal)' }">
-                  {{ locked ? '已锁定' : '可改票' }}
+                  {{ locked ? '已锁定' : '投票进行中' }}
                 </span>
               </div>
             </div>
@@ -213,7 +273,7 @@ watch(voted, (n, p) => {
         </div>
 
         <div class="vote-note">
-          投票仅作桌代表参考，<b>最终由桌代表现场决定</b>。
+          投票仅作桌代表参考，<b>最终由桌代表现场决定</b>{{ showDecision ? '；已开启大屏直接确认成交 / 不成交' : '' }}。
         </div>
       </div>
     </div>
