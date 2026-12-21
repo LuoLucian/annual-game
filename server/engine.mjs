@@ -917,7 +917,8 @@ export function applyEvent(state, event) {
         by: event.by ?? 'banker',
         resolvedAt: null,
         resolvedBy: null,
-        canceledAt: null
+        canceledAt: null,
+        consumed: false
       }
       table.callStopCount = (table.callStopCount ?? 0) + 1
       table.stage = 'called'
@@ -926,13 +927,22 @@ export function applyEvent(state, event) {
       return { ok: true }
     }
     case 'call_stop_cancel': {
-      // 后台撤销叫停：恢复开箱，叫停记录保留在审计里
+      // 后台撤销叫停 / 报价超时：恢复开箱，叫停记录保留在审计里
       if (!table) return { ok: false, error: '桌号不存在' }
       if (table.stage !== 'called') return { ok: false, error: '当前没有待撤销的叫停' }
+      const reason = event.reason ?? 'manual'
       if (table.callStop) {
         table.callStop.active = false
         table.callStop.canceledAt = at
-        table.callStop.cancelReason = event.reason ?? 'manual'
+        table.callStop.cancelReason = reason
+      }
+      // 点「我要报价」后限时内未报出价格：消耗本轮 1 次报价次数；后台手动撤销不计次
+      if (reason === 'timeout') {
+        const r = currentRound(table)
+        const used = r.offerCount ?? r.offerHistory?.length ?? 0
+        const limit = config.offerLimit ?? 2
+        r.offerCount = Math.min(limit, used + 1)
+        if (table.callStop) table.callStop.consumed = true
       }
       table.stage = 'opening'
       state.currentTableNo = table.no

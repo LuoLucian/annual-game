@@ -42,7 +42,18 @@ async function load() {
     syncQuoteDeadline()
     // 叫停后超时/被取消，服务端会自动恢复开箱，这里给银行家明确提示
     if (lastStage === 'called' && S.table.stage === 'opening' && !S.table.callStopped) {
-      flash('报价超时或叫停已取消，已恢复开箱，可重新叫停报价', true, 3200)
+      if (S.table.callStopCancelReason === 'timeout') {
+        const left = S.table.offerLeft ?? 0
+        flash(
+          left > 0
+            ? `报价超时，已消耗 1 次本轮报价次数（本轮剩 ${left} 次），可重新叫停报价`
+            : '报价超时，已消耗 1 次本轮报价次数，本轮次数已用完，下一轮开箱后可再报价',
+          true,
+          3600
+        )
+      } else {
+        flash('叫停已取消，已恢复开箱，可重新叫停报价', true, 3000)
+      }
     }
     lastStage = S.table.stage
     render()
@@ -310,8 +321,8 @@ function renderSheet(t) {
     <li><b>AI 提示</b>每桌 1 次，点击后给出建议报价与区间，结果只在本机与大屏展示。</li>
     <li>每轮开箱最多报价 <b>${t.offerLimit ?? S.offerLimit ?? 2}</b> 次（本轮已用 ${t.roundOfferCount ?? 0} 次、剩 ${t.offerLeft ?? 0} 次，含改价）；新一轮开箱重新计数，不设整桌总次数上限。</li>
     <li>本次报价待决时可改价 <b>${t.maxRevisionsPerOffer ?? 1}</b> 次。</li>
-    <li>开满前 <b>${firstNeed()}</b> 箱后可点「我要报价」叫停开箱；叫停后须在 <b>${S.quoteSec ?? 15} 秒</b>内报出价格，超时会自动恢复开箱，可重新叫停。</li>
-    <li>叫停不计报价次数，真正提交报价才算一次；提交后在桌代表确认前可修改报价 <b>${t.maxRevisionsPerOffer ?? 1}</b> 次。</li>
+    <li>开满前 <b>${firstNeed()}</b> 箱后可点「我要报价」叫停开箱；叫停后须在 <b>${S.quoteSec ?? 15} 秒</b>内报出价格，超时会自动恢复开箱，并消耗 <b>1 次</b>本轮报价次数。</li>
+    <li>每轮共 <b>${t.offerLimit ?? 2}</b> 次报价次数，正式提交或改价各消耗 1 次；提交后在桌代表确认前可修改报价 <b>${t.maxRevisionsPerOffer ?? 1}</b> 次。</li>
     <li>报价须为 10 元整数倍且不超过最高档；桌代表确认后本次报价锁定，不能再改。</li>
     <li>累计开满 <b>${earlyNeed}</b> 箱后，桌代表可提前开箱直接结算。</li>`
   const reco = hint

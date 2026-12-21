@@ -331,6 +331,13 @@ export function applyEvent(state: SessionState, event: GameEvent): void {
     }
     case 'call_stop_cancel': {
       if (table.stage !== 'called') return
+      // 报价超时恢复开箱：消耗本轮 1 次报价次数（后台手动撤销不计次）
+      if (event.reason === 'timeout') {
+        const r = currentRound(table)
+        const used = r.offerCount ?? r.offerHistory?.length ?? 0
+        const limit = config.offerLimit ?? 2
+        r.offerCount = Math.min(limit, used + 1)
+      }
       table.stage = 'opening'
       state.currentTableNo = table.no
       state.page = 'opening'

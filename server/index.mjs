@@ -993,6 +993,8 @@ const server = http.createServer(async (req, res) => {
           callStopped: !!t.callStop?.active,
           callStopAt: t.callStop?.at ?? 0,
           callStopDeadlineAt: t.callStop?.deadlineAt ?? 0,
+          callStopCancelReason: t.callStop?.cancelReason ?? '',
+          callStopConsumed: !!t.callStop?.consumed,
           tiers: tierStates(s.config, t),
           tierLeft: tierStates(s.config, t).filter((x) => !x.out).length,
           remainingCount: t.cases.filter((c) => c.status !== 'opened').length,
@@ -1070,7 +1072,7 @@ const server = http.createServer(async (req, res) => {
       return
     }
 
-    /* 银行家「我要报价」叫停（v1.2.5）：开箱阶段任意时刻可点，不计报价次数
+    /* 银行家「我要报价」叫停（v1.2.5）：开箱阶段可点；限时内未报出价格会消耗 1 次本轮报价次数
        别名 /api/banker/request-offer 供 QA 验收脚本使用 */
     if (req.method === 'POST' && (p === '/api/banker/call-stop' || p === '/api/banker/request-offer')) {
       if (fromScreen(req)) return fail(res, 403, '大屏无权限叫停，请用银行家手机端')
@@ -1724,7 +1726,7 @@ setInterval(() => {
       const sec = s.config?.quoteSec ?? 15
       store.commit(
         { type: 'call_stop_cancel', tableNo: t.no, reason: 'timeout' },
-        { actor: 'auto', detail: `银行家 ${sec} 秒内未报出价格，自动恢复开箱` }
+        { actor: 'auto', detail: `银行家 ${sec} 秒内未报出价格，自动恢复开箱并消耗 1 次本轮报价次数` }
       )
     }
   }
