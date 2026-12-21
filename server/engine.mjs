@@ -236,31 +236,48 @@ export const BUDGET_TOP_MIN_YUAN = 2000
 export const BUDGET_TOP_MAX_YUAN = 4000
 
 /**
- * 按固定玩法的大奖/小奖比例，生成 12 个互不相同、按数量级取整（整十/整百/整千）的金额。
- * 顶奖只能是 2000 / 3000 / 4000（4 位数按千位取整）；其余档位在对应数量级的可取金额中就近取整，
- * 并保证全桌 12 个金额严格递增且不重复。
+ * 按「剩余预算 / 剩余桌数」决定顶奖概率倾斜：
+ * 兑付越多（参考预算越低）越偏向小顶奖，兑付越少（剩余预算越多）越偏向大顶奖；
+ * 始终在 ¥2,000–¥4,000 整百金额中随机，不会固定为 ¥2,000。
+ */
+export function pickBudgetTopYuan(perTableCents, rng = () => 0.5) {
+  const refYuan = Math.max(0, Number(perTableCents ?? 0)) / 100
+  const r = refYuan / BUDGET_TOP_MAX_YUAN
+  const k = Math.max(-1.2, Math.min(1.2, (r - 0.75) * 4))
+  const tops = []
+  for (let top = BUDGET_TOP_MIN_YUAN; top <= BUDGET_TOP_MAX_YUAN; top += 100) tops.push(top)
+  const weights = tops.map((top) => Math.exp(k * ((top - 3000) / 1000)))
+  const total = weights.reduce((a, b) => a + b, 0)
+  let pick = rng() * total
+  for (let i = 0; i < tops.length; i++) {
+    pick -= weights[i]
+    if (pick <= 0) return tops[i]
+  }
+  return tops[tops.length - 1]
+}
+
+/**
+ * 生成 12 个互不相同、按位数取整的金额（十位金额取整到 10；百位及以上取整到 100，如 2500、1800）。
+ * 以固定玩法的大奖/小奖比例为基准并轻微随机浮动，严格递增且不重复。
  */
 export function scaleBudgetAmounts(baseDefs, topCents, rng = () => 0.5) {
   const defs = baseDefs.map((d) => ({ ...d })).sort((a, b) => a.amount - b.amount)
   const n = defs.length
   const baseMax = Math.max(1, ...defs.map((d) => d.amount))
-  const rawTopYuan = Math.round(topCents / 100)
   const topYuan = Math.min(
     BUDGET_TOP_MAX_YUAN,
-    Math.max(BUDGET_TOP_MIN_YUAN, Math.round(rawTopYuan / 1000) * 1000)
+    Math.max(BUDGET_TOP_MIN_YUAN, Math.round(Math.round(topCents / 100) / 100) * 100)
   )
 
-  // 数量级取整后的可选金额池：10..90（整十）→ 100..900（整百）→ 1000..top（整千）
+  // 按位数取整后的可选金额池：10..90（整十）→ 100..top（整百，如 1800、2500）
   const pool = []
   for (let v = 10; v < 100; v += 10) pool.push(v)
-  for (let v = 100; v < 1000; v += 100) pool.push(v)
-  for (let v = 1000; v < topYuan; v += 1000) pool.push(v)
-  pool.push(topYuan)
+  for (let v = 100; v <= topYuan; v += 100) pool.push(v)
 
   const chosen = []
   let prevIdx = -1
   for (let i = 0; i < n - 1; i++) {
-    // 在固定玩法比例附近做 ±12% 轻微浮动，让每桌抽出的金额有变化
+    // 在固定玩法比例附近做 ±12% 轻微浮动，让每桌抽出的金额随机变化
     const raw = (defs[i].amount / baseMax) * topYuan * (0.88 + rng() * 0.24)
     const maxIdx = pool.length - n + i
     let bestIdx = prevIdx + 1
@@ -802,22 +819,10 @@ export function applyEvent(state, event) {
       }
       const snap = budgetSnapshot(state)
       const rng = mulberry32(((state.seed ^ (table.no * 7919) ^ (at & 0xffffffff)) >>> 0) || 1)
-      // 预算仅作参考：按剩余预算/剩余桌数得到参考顶奖；顶奖在 2000 / 3000 / 4000 中按参考权重抽取，
-      // 实际兑付超过预算也不影响。其余 11 档按固定玩法大奖/小奖比例就近取整且互不重复。
+      // 预算仅作参考：按剩余预算/剩余桌数动态调整大奖概率——已兑付越多（剩余均价越低）越偏向小顶奖，
+      // 已兑付越少（剩余预算越宽裕）越偏向大顶奖；顶奖在 ¥2,000–¥4,000 整百金额中随机，不固定为 ¥2,000。
       const refYuan = snap.perTable / 100
-      const desired = Math.min(BUDGET_TOP_MAX_YUAN, Math.max(BUDGET_TOP_MIN_YUAN, refYuan))
-      const allowedTops = [2000, 3000, 4000]
-      const weights = allowedTops.map((top) => 1 / (1 + Math.pow(Math.abs(top - desired) / 1000, 2)))
-      const totalWeight = weights.reduce((a, b) => a + b, 0)
-      let pick = rng() * totalWeight
-      let topYuan = allowedTops[0]
-      for (let i = 0; i < allowedTops.length; i++) {
-        pick -= weights[i]
-        if (pick <= 0) {
-          topYuan = allowedTops[i]
-          break
-        }
-      }
+      const topYuan = pickBudgetTopYuan(snap.perTable, rng)
       const target = topYuan * 100
       const scaled = scaleBudgetAmounts(config.caseAmounts, target, rng)
       const roll = refYuan > 0 ? topYuan / refYuan : 1
