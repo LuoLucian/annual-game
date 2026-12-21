@@ -72,24 +72,14 @@ export function hostLine(s: SessionState): string {
     case 'settle': {
       const st = t.settle
       if (!st) return `员工 ${t.no} 桌结算完成`
-      if (st.earlyOpen) {
-        const abandon = st.abandonedOffer ? `（放弃报价 ¥${fmtAmount(st.bankerOffer)}）` : ''
-        if (st.poolDeltaSource === 'forfeited_offer') {
-          return `员工 ${t.no} 桌提前开箱${abandon}，领取箱内 <b>¥${fmtAmount(
-            st.caseAmount
-          )}</b>；报价高于箱内，按差额 <b>¥${fmtAmount(st.forfeitedDelta ?? 0)}</b> 补入银行家奖金池`
-        }
-        return `员工 ${t.no} 桌提前开箱${abandon}，领取箱内 <b>¥${fmtAmount(
-          st.caseAmount
-        )}</b>；不计算员工差值，银行家奖金池不变`
-      }
-      if (st.decision === 'no_deal') {
-        return `员工 ${t.no} 桌未成交，获得箱内 <b>¥${fmtAmount(st.caseAmount)}</b>；银行家奖金池不变`
-      }
-      const dir = st.employeeDiff >= 0 ? '多拿' : '少拿'
-      return `员工 ${t.no} 桌获得 <b>¥${fmtAmount(st.employeePrize)}</b>，比箱内${dir} <b>¥${fmtAmount(
-        Math.abs(st.employeeDiff)
-      )}</b>；银行家奖金池 <b>¥${fmtAmount(st.poolBefore)} → ¥${fmtAmount(st.poolAfter)}</b>`
+      const mode = st.earlyOpen
+        ? '提前开箱'
+        : st.autoFinal
+          ? '11 箱开满自动终局'
+          : st.decision === 'deal'
+            ? '成交'
+            : '继续开箱'
+      return `员工 ${t.no} 桌${mode} · 员工桌获得 <b>¥${fmtAmount(st.employeePrize ?? st.caseAmount)}</b>`
     }
     case 'board': {
       const done = s.tables.filter((x) => x.settle)

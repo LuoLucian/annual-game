@@ -4,17 +4,14 @@ import { session, table } from '../store'
 import { screenAction, screenBusy } from '../core/actions'
 import { fmtAmount, fmtSignedMoney, pad2 } from '../core/money'
 import { audio } from '../core/audio'
+import CoinBurst from '../components/CoinBurst.vue'
 
 const t = computed(() => table.value)
 const st = computed(() => t.value.settle)
 const isDeal = computed(() => st.value?.decision === 'deal')
 const early = computed(() => !!st.value?.earlyOpen)
 const autoFinal = computed(() => !!st.value?.autoFinal)
-const source = computed(() => st.value?.poolDeltaSource ?? (isDeal.value ? 'deal_diff' : 'none'))
-const forfeited = computed(() => source.value === 'forfeited_offer')
-const forfeitedDelta = computed(() => st.value?.forfeitedDelta ?? 0)
 const diff = computed(() => st.value?.employeeDiff ?? 0)
-const poolDelta = computed(() => st.value?.poolDelta ?? 0)
 const nextTable = computed(() => session.tables.find((x) => x.no === t.value.no + 1))
 /** 下一桌待开始的员工桌：本桌结算后一键开启 */
 const nextWaiting = computed(
@@ -32,9 +29,6 @@ const prizeTotal = computed(() =>
   session.tables.reduce((sum, x) => sum + (x.settle?.employeePrize ?? 0), 0)
 )
 const diffClass = computed(() => (diff.value > 0 ? 'pos' : diff.value < 0 ? 'neg' : 'zero'))
-const poolClass = computed(() =>
-  poolDelta.value > 0 ? 'pos' : poolDelta.value < 0 ? 'neg' : 'zero'
-)
 const modeClass = computed(() =>
   isDeal.value ? 'deal' : early.value || autoFinal.value ? 'early' : 'nodeal'
 )
@@ -53,6 +47,7 @@ onMounted(() => audio.play('settle'))
 
 <template>
   <section class="scene active">
+    <CoinBurst v-if="st" :key="st.settledAt ?? st.employeePrize ?? 0" :amount-cents="st.employeePrize ?? 0" />
     <div class="scene-head">
       <div class="scene-title"><span class="cn">本桌结算</span><span class="en">Settlement</span></div>
       <div class="scene-note">
@@ -108,27 +103,6 @@ onMounted(() => audio.play('settle'))
           <template v-else>
             桌代表选择继续开箱 · 初始箱 #{{ pad2(st.initialNo) }} 金额 ¥{{ fmtAmount(st.caseAmount) }} 直接发放
           </template>
-        </div>
-      </div>
-
-      <!-- 银行家结算：弱化为底部一行小字 -->
-      <div class="settle-bankline">
-        <div class="sb-item">
-          <span>银行家奖金池</span>
-          <b>¥{{ fmtAmount(st.poolBefore) }} → ¥{{ fmtAmount(st.poolAfter) }}</b>
-        </div>
-        <div class="sb-item">
-          <span>本轮变化</span>
-          <b :class="poolClass">{{ fmtSignedMoney(poolDelta) }}</b>
-        </div>
-        <div class="sb-note">
-          <template v-if="forfeited">
-            提前开箱：报价 ¥{{ fmtAmount(st.bankerOffer) }} 高于箱内，报价作废并按差额 ¥{{ fmtAmount(forfeitedDelta) }} 补入奖金池
-          </template>
-          <template v-else-if="early">提前开箱：本轮银行家奖金池不变</template>
-          <template v-else-if="autoFinal">11 箱开满自动终局：本轮银行家奖金池不变</template>
-          <template v-else-if="isDeal">成交：银行家奖金池 = 初始箱金额 − 成交金额（最低为 0）</template>
-          <template v-else>继续开箱：本轮银行家奖金池不变</template>
         </div>
       </div>
 

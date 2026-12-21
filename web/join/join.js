@@ -486,47 +486,41 @@ function resultView() {
   const t = view.table
   const s = t.settle
   if (!s) return waitingView('本桌结束了', '正在算最后的金额，稍等一下…')
-  const diffUp = s.employeeDiff > 0
   const early = !!s.earlyOpen
   const autoFinal = !!s.autoFinal
-  const forfeited = s.poolDeltaSource === 'forfeited_offer'
-  const noDealLike = early || autoFinal || s.decision !== 'deal'
-  const rounds = (t.rounds || []).filter((r) => r.offer != null)
-  const last = rounds[rounds.length - 1]
+  const isDeal = s.decision === 'deal' && !early && !autoFinal
+  const diff = s.employeeDiff ?? 0
+  const note = isDeal
+    ? diff > 0
+      ? `成交价比初始箱多 ${money(diff)}，按成交金额发放。`
+      : diff < 0
+        ? `成交价比初始箱少 ${money(-diff)}，仍按成交金额发放。`
+        : '成交价与初始箱金额持平，按成交金额发放。'
+    : early
+      ? '提前开启自己的初始箱，箱内金额直接作为本桌奖金。'
+      : autoFinal
+        ? '箱子全部开完自动结束，箱内金额直接作为本桌奖金。'
+        : '按初始箱金额发放本桌奖金，奖金由本桌自己商量怎么分。'
   return `
     <div class="spacer"></div>
-    <section class="hero">
+    <section class="hero emp-result-hero">
       <p class="eyebrow">本桌拿到的奖金</p>
       <p class="offer"><span class="cur">¥</span><span>${fmtYuan(s.employeePrize)}</span></p>
       <p class="meta"><span class="res-tag ${early || autoFinal || s.decision === 'deal' ? '' : 'nodeal'}">${
-        early ? '提前开箱' : autoFinal ? '全部开完' : s.decision === 'deal' ? '接受报价' : '继续开箱'
+        early ? '提前开箱' : autoFinal ? '全部开完' : s.decision === 'deal' ? '成交' : '继续开箱'
       }</span><i></i><span>奖金由本桌自己商量怎么分</span></p>
     </section>
     <div class="spacer"></div>
-    <section class="vote">
-      <div class="sec-head">
-        <span class="eyebrow">结算明细</span>
-        <span class="badge">已完成</span>
-      </div>
-      <div class="kv"><span>银行家报价</span><b>${forfeited ? `${money(s.bankerOffer)}（作废）` : early || autoFinal ? (s.abandonedOffer ? `${money(s.bankerOffer)}（没用到）` : '这次没用报价') : money(s.bankerOffer)}</b></div>
-      <div class="kv"><span>你们箱子里的钱</span><b>${money(s.caseAmount)}</b></div>
-      ${forfeited ? `<div class="kv"><span>作废报价差额</span><b class="up">${money(s.forfeitedDelta ?? 0)} 补进奖金池</b></div>` : ''}
-      <div class="kv"><span>差价</span><b class="${!noDealLike && s.employeeDiff > 0 ? 'up' : !noDealLike && s.employeeDiff < 0 ? 'down' : ''}">${noDealLike ? '不比较差价' : signed(s.employeeDiff)}</b></div>
-      <div class="kv"><span>银行家奖金池</span><b class="${s.poolDelta > 0 ? 'up' : s.poolDelta < 0 ? 'down' : ''}">${money(s.poolBefore)} → ${money(s.poolAfter)}</b></div>
-      ${last ? `<div class="kv"><span>本桌投票</span><b>DEAL ${last.votes.deal} : ${last.votes.noDeal} NO DEAL</b></div>` : ''}
-      <p class="status-copy">${
-        forfeited
-          ? '你们选择了开箱，桌上那份报价作废；报价高于箱内金额的差额已补进银行家奖金池。'
-          : early
-            ? '累计开满后提前开自己的箱子，箱子里的钱就是奖金，不比差价，银行家奖金池不变。'
-            : autoFinal
-              ? '箱子全部开完自动结束，箱子里的钱就是奖金，不比差价，银行家奖金池不变。'
-              : diffUp
-                ? '报价比箱子里的钱多，多出来的部分就是本桌的奖金。'
-                : s.employeeDiff < 0
-                  ? '报价比箱子里的钱少，少掉的部分补进银行家奖金池。'
-                  : ''
-      }</p>
+    <section class="vote emp-result-card">
+      ${
+        isDeal
+          ? `<div class="emp-compare">
+              <div class="ec-item offer"><span>成交金额</span><b>${money(s.bankerOffer)}</b></div>
+              <div class="ec-item case"><span>初始箱金额</span><b>${money(s.caseAmount)}</b></div>
+            </div>`
+          : `<div class="emp-compare single"><div class="ec-item case"><span>初始箱金额</span><b>${money(s.caseAmount)}</b></div></div>`
+      }
+      <p class="status-copy">${note}</p>
     </section>
     <div class="spacer-s"></div>`
 }
@@ -554,6 +548,170 @@ function manualEntry() {
     </form>
     <p class="note" style="margin-top:8px">一般扫码就能进，这里只是备用。本机识别码 ${esc(deviceId)}</p>
   </section>`
+}
+
+/* 结算爆金币特效：按奖金金额分档，金额越大金币越多、爆发越大 */
+let fxRaf = 0
+let fxKey = ''
+function drawCoin(ctx, x, y, size, rot, alpha) {
+  ctx.save()
+  ctx.globalAlpha = alpha
+  ctx.translate(x, y)
+  ctx.rotate(rot * 0.22)
+  ctx.scale(Math.max(0.26, Math.abs(Math.cos(rot))), 1)
+  const g = ctx.createRadialGradient(-size * 0.32, -size * 0.36, size * 0.1, 0, 0, size)
+  g.addColorStop(0, '#fff9dd')
+  g.addColorStop(0.46, '#f6d47f')
+  g.addColorStop(1, '#b97a1f')
+  ctx.fillStyle = g
+  ctx.beginPath()
+  ctx.arc(0, 0, size, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.lineWidth = Math.max(1, size * 0.12)
+  ctx.strokeStyle = 'rgba(118, 65, 10, 0.78)'
+  ctx.stroke()
+  ctx.fillStyle = 'rgba(100, 51, 6, 0.92)'
+  ctx.font = `700 ${size * 1.02}px Georgia, "Songti SC", serif`
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText('¥', 0, size * 0.06)
+  ctx.restore()
+}
+function playCoinFx(amountCents) {
+  const settledAt = view?.table?.settle?.settledAt ?? ''
+  const key = `${view?.sessionId ?? ''}:${tableNo}:${settledAt}`
+  if (!settledAt || key === fxKey) return
+  fxKey = key
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  let canvas = document.getElementById('coinFx')
+  if (!canvas) {
+    canvas = document.createElement('canvas')
+    canvas.id = 'coinFx'
+    canvas.setAttribute('aria-hidden', 'true')
+    document.body.appendChild(canvas)
+  }
+  const rect = canvas.getBoundingClientRect()
+  const W = Math.max(1, rect.width || Math.min(window.innerWidth, 460))
+  const H = Math.max(1, rect.height || window.innerHeight)
+  const dpr = Math.min(2, window.devicePixelRatio || 1)
+  canvas.width = Math.round(W * dpr)
+  canvas.height = Math.round(H * dpr)
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+
+  const yuan = Math.max(0, Math.round((amountCents || 0) / 100))
+  let count = 6
+  let sparkCount = 3
+  let sizeBase = 10
+  let power = 1
+  if (yuan >= 50) { count = 12; sparkCount = 7; sizeBase = 11 }
+  if (yuan >= 100) { count = 18; sparkCount = 11; sizeBase = 12 }
+  if (yuan >= 300) { count = 28; sparkCount = 16; sizeBase = 14; power = 1.1 }
+  if (yuan >= 500) { count = 40; sparkCount = 22; sizeBase = 15; power = 1.18 }
+  if (yuan >= 1000) { count = 56; sparkCount = 30; sizeBase = 17; power = 1.28 }
+  if (yuan >= 2000) { count = 76; sparkCount = 40; sizeBase = 19; power = 1.38 }
+  if (yuan >= 3000) { count = 98; sparkCount = 52; sizeBase = 21; power = 1.48 }
+  if (yuan <= 0) count = 0
+
+  const cx = W / 2
+  const cy = H * 0.36
+  const coins = []
+  const sparks = []
+  for (let i = 0; i < count; i++) {
+    const ang = -Math.PI / 2 + (Math.random() - 0.5) * 1.65
+    const sp = (4.8 + Math.random() * 6.6) * power
+    coins.push({
+      x: cx + (Math.random() - 0.5) * Math.min(150, W * 0.36),
+      y: cy + (Math.random() - 0.5) * 22,
+      vx: Math.cos(ang) * sp,
+      vy: Math.sin(ang) * sp - 1.3,
+      g: 0.19 + Math.random() * 0.06,
+      size: sizeBase * (0.72 + Math.random() * 0.64),
+      rot: Math.random() * 6.28,
+      vr: (Math.random() - 0.5) * 0.27,
+      delay: Math.random() * 430,
+      life: 1500 + Math.random() * 1100,
+      born: 0,
+      alpha: 1
+    })
+  }
+  for (let i = 0; i < sparkCount; i++) {
+    const ang = -Math.PI / 2 + (Math.random() - 0.5) * 2.4
+    const sp = (2.4 + Math.random() * 4.6) * power
+    sparks.push({
+      x: cx + (Math.random() - 0.5) * Math.min(180, W * 0.45),
+      y: cy + (Math.random() - 0.5) * 30,
+      vx: Math.cos(ang) * sp,
+      vy: Math.sin(ang) * sp,
+      r: 1.4 + Math.random() * 2.2,
+      delay: Math.random() * 360,
+      life: 700 + Math.random() * 650,
+      born: 0,
+      color: Math.random() > 0.35 ? '#ffe6a3' : '#fff7e0'
+    })
+  }
+  cancelAnimationFrame(fxRaf)
+  const start = performance.now()
+  let last = start
+  function frame(now) {
+    const dtMs = Math.min(46, now - last)
+    last = now
+    const dt = dtMs / 16.67
+    const elapsed = now - start
+    ctx.clearRect(0, 0, W, H)
+    let alive = false
+    for (const p of coins) {
+      p.born += dtMs
+      if (p.born < p.delay) { alive = true; continue }
+      const active = p.born - p.delay
+      if (active > p.life) continue
+      alive = true
+      p.vy += p.g * dt
+      p.vx *= Math.pow(0.992, dt)
+      p.x += p.vx * dt
+      p.y += p.vy * dt
+      p.rot += p.vr * dt
+      p.alpha = Math.max(0, Math.min(1, (p.life - active) / 380))
+      drawCoin(ctx, p.x, p.y, p.size, p.rot, p.alpha)
+    }
+    for (const p of sparks) {
+      p.born += dtMs
+      if (p.born < p.delay) { alive = true; continue }
+      const active = p.born - p.delay
+      if (active > p.life) continue
+      alive = true
+      p.x += p.vx * dt
+      p.y += p.vy * dt
+      p.vy += 0.03 * dt
+      p.vx *= Math.pow(0.985, dt)
+      const a = Math.max(0, 1 - active / p.life)
+      ctx.save()
+      ctx.globalAlpha = a
+      ctx.fillStyle = p.color
+      ctx.shadowColor = 'rgba(255, 220, 130, 0.9)'
+      ctx.shadowBlur = 8
+      ctx.beginPath()
+      ctx.arc(p.x, p.y, p.r * (0.45 + a * 0.75), 0, Math.PI * 2)
+      ctx.fill()
+      ctx.restore()
+    }
+    if (alive && elapsed < 4300) {
+      fxRaf = requestAnimationFrame(frame)
+    } else {
+      fxRaf = 0
+      ctx.clearRect(0, 0, W, H)
+    }
+  }
+  fxRaf = requestAnimationFrame(frame)
+}
+
+/** 点击结算奖金区域可再看一次爆金币 */
+function replayCoinFx() {
+  const s = view?.table?.settle
+  if (!s) return
+  fxKey = ''
+  playCoinFx(s.employeePrize ?? 0)
 }
 
 function render() {
@@ -605,6 +763,7 @@ function render() {
   if (t.stage === 'settled') {
     document.body.dataset.state = 'locked'
     viewEl.innerHTML = resultView()
+    playCoinFx(t.settle?.employeePrize ?? 0)
     return
   }
 
@@ -646,6 +805,10 @@ function render() {
 }
 
 viewEl.addEventListener('click', (e) => {
+  if (e.target.closest('.emp-result-hero')) {
+    replayCoinFx()
+    return
+  }
   if (e.target.closest('[data-submit]')) {
     if (myChoice) return toast('已确认，这次报价内不能再改', true)
     if (!picked) return

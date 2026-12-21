@@ -61,7 +61,9 @@ export function flowHint(s: SessionState): FlowHint {
     case 'ai':
       return { text: 'AI 分析中', detail: '结论仅作现场参考', tone: 'ai' }
     case 'decision':
-      return { text: '等待结算', detail: '桌代表已决策 · 后台确认结算', tone: 'wait' }
+      return t.decision === 'no_deal'
+        ? { text: '继续开箱', detail: '桌代表已决策 · 10 秒后回到开箱页', tone: 'wait' }
+        : { text: '成交确认', detail: '桌代表已选择成交 · 5 秒后自动进入结算', tone: 'done' }
     case 'board':
       return {
         text: '全场总榜',
