@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { table } from '../store'
 import { fmtAmount } from '../core/money'
 import { currentRound, lastOffer } from '../core/match'
 import { recommendationText } from '../core/ai'
 import { audio } from '../core/audio'
+import { screenAction, screenBusy, screenControlOn } from '../core/actions'
 
 const t = computed(() => table.value)
 const decision = computed(() => t.value.decision ?? 'deal')
@@ -15,7 +16,24 @@ const aiText = computed(() =>
   t.value.ai ? `${recommendationText(t.value.ai)}（仅参考）` : '未使用'
 )
 
-onMounted(() => audio.play(isDeal.value ? 'deal' : 'nodeal'))
+/** 不成交结果页停留 10 秒后自动回开箱页；期间可在大屏点击立即返回 */
+const remain = ref(10)
+let tick: ReturnType<typeof setInterval> | null = null
+
+function returnOpening() {
+  if (!screenControlOn.value || screenBusy.value) return
+  void screenAction('return_opening')
+}
+
+onMounted(() => {
+  audio.play(isDeal.value ? 'deal' : 'nodeal')
+  tick = setInterval(() => {
+    if (remain.value > 0) remain.value -= 1
+  }, 1000)
+})
+onUnmounted(() => {
+  if (tick) clearInterval(tick)
+})
 </script>
 
 <template>
@@ -49,17 +67,21 @@ onMounted(() => audio.play(isDeal.value ? 'deal' : 'nodeal'))
           <div class="v" style="font-size: 24px; color: var(--ai)">{{ aiText }}</div>
         </div>
       </div>
-      <div
-        style="
-          margin-top: 26px;
-          font-size: 16px;
-          letter-spacing: 2px;
-          color: var(--ink-3);
-          position: relative;
-          z-index: 2;
-        "
-      >
-        {{ isDeal ? '后台正在确认结算' : '即将回到开箱页继续下一批' }}
+      <div class="decision-return">
+        <template v-if="!isDeal">
+          <span class="dr-count"><b>{{ remain }}</b> 秒后自动返回开箱页</span>
+          <button
+            v-if="screenControlOn"
+            class="dr-btn"
+            type="button"
+            data-screen-hit="1"
+            :disabled="screenBusy"
+            @click="returnOpening"
+          >
+            立即返回开箱
+          </button>
+        </template>
+        <template v-else>后台正在确认结算</template>
       </div>
     </div>
   </section>

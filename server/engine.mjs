@@ -45,6 +45,8 @@ export const DEFAULT_CONFIG = {
   offerLimit: 2,
   /** 每次报价可改价次数上限：默认 1，可配 0–3；0 表示隐藏改价入口 */
   maxRevisionsPerOffer: 1,
+  /** 银行家点「我要报价」后必须报出价格的限时（秒），默认 15；超时自动恢复开箱 */
+  quoteSec: 15,
   /** AI 计算过程停留时长（秒），默认 5；结论出现前的倒计时 */
   aiRevealSec: 5,
   /** AI 结论展示完自动回主大屏的停留时长（秒），默认 15 */
@@ -111,6 +113,7 @@ export function normalizeConfig(patch = {}) {
       3,
       Math.max(0, Math.round(patch.maxRevisionsPerOffer ?? DEFAULT_CONFIG.maxRevisionsPerOffer))
     ),
+    quoteSec: Math.min(60, Math.max(5, Math.round(patch.quoteSec ?? DEFAULT_CONFIG.quoteSec))),
     aiRevealSec: Math.min(60, Math.max(3, Math.round(patch.aiRevealSec ?? DEFAULT_CONFIG.aiRevealSec))),
     aiReturnSec: Math.min(120, Math.max(3, Math.round(patch.aiReturnSec ?? DEFAULT_CONFIG.aiReturnSec))),
     screenIdleMin: Math.min(60, Math.max(1, Math.round(patch.screenIdleMin ?? DEFAULT_CONFIG.screenIdleMin))),
@@ -758,8 +761,14 @@ export function applyEvent(state, event) {
       if (openedCount(table) < needFirst) {
         return { ok: false, error: `需先开满前 ${needFirst} 个箱子才能报价（当前已开 ${openedCount(table)} 箱）` }
       }
+      // 点「我要报价」后限时报价：超时后不再接受提交（定时任务会同时自动恢复开箱）
+      const quoteSec = config.quoteSec ?? 15
+      if (table.stage === 'called' && table.callStop?.active && table.callStop.deadlineAt && at > table.callStop.deadlineAt) {
+        return { ok: false, error: `报价超时（${quoteSec} 秒内需报出价格），已恢复开箱，请重新叫停报价` }
+      }
       const r = currentRound(table)
-      const pending = r.offer != null && r.offerVersion != null && r.status === 'open'
+      // 只要还处于待决报价阶段（含投票已锁定但桌代表尚未决策），就视为同一笔待决报价，允许改价一次
+      const pending = r.offer != null && r.offerVersion != null && (table.stage === 'offered' || r.status === 'open')
       const asRevision = !!event.asRevision
       const roundOfferUsed = r.offerCount ?? r.offerHistory?.length ?? 0
       const roundOfferLimit = config.offerLimit ?? 2
@@ -900,9 +909,11 @@ export function applyEvent(state, event) {
         return { ok: false, error: `本轮 ${config.offerLimit ?? 2} 次报价已用完，不能再叫停` }
       }
       if (state.page === 'ai') return { ok: false, error: 'AI 分析展示中，不能叫停' }
+      const quoteSec = config.quoteSec ?? 15
       table.callStop = {
         active: true,
         at,
+        deadlineAt: at + quoteSec * 1000,
         by: event.by ?? 'banker',
         resolvedAt: null,
         resolvedBy: null,
@@ -921,6 +932,7 @@ export function applyEvent(state, event) {
       if (table.callStop) {
         table.callStop.active = false
         table.callStop.canceledAt = at
+        table.callStop.cancelReason = event.reason ?? 'manual'
       }
       table.stage = 'opening'
       state.currentTableNo = table.no
@@ -943,6 +955,7 @@ export function applyEvent(state, event) {
       ensureRound(table, table.roundNo, config)
       table.stage = 'opening'
       state.page = 'opening'
+      state.decisionReturnAt = 0
       return { ok: true }
     }
     case 'ai_analysis_started': {
@@ -992,6 +1005,8 @@ export function applyEvent(state, event) {
       table.stage = 'decided'
       state.currentTableNo = table.no
       state.page = 'decision'
+      // 不成交决策结果展示 10 秒后自动回开箱页（期间可在大屏点击立即返回）
+      state.decisionReturnAt = table.decision === 'no_deal' ? at + 10000 : 0
       return { ok: true }
     }
     case 'initial_case_opened': {
@@ -1184,7 +1199,8 @@ export function adminSession(state) {
       aiRevealSec: c.aiRevealSec ?? 5,
       aiReturnSec: c.aiReturnSec ?? 15,
       screenIdleMin: c.screenIdleMin ?? 10,
-      reopenPerVersion: c.reopenPerVersion ?? 1
+      reopenPerVersion: c.reopenPerVersion ?? 1,
+      quoteSec: c.quoteSec ?? 15
     },
     /** 大屏操作模式（v1.2.4）：默认开启，后台可关，空闲阈值到期自动关闭 */
     screenControl: {
@@ -1204,6 +1220,7 @@ export function adminSession(state) {
       openTotal: openableTotal(c),
       callStopped: !!t.callStop?.active,
       callStop: t.callStop ? { ...t.callStop } : null,
+      callStopDeadlineAt: t.callStop?.deadlineAt ?? 0,
       callStopCount: t.callStopCount ?? 0,
       joined: Object.keys(t.devices ?? {}).length,
       voteBase: voteBase(t),
@@ -1326,6 +1343,8 @@ export function tableView(state, tableNo) {
       /** v1.2.5 银行家叫停：员工端据此显示「银行家叫停，准备报价」并禁用开箱入口 */
       callStopped: !!t.callStop?.active,
       callStopAt: t.callStop?.at ?? 0,
+      callStopDeadlineAt: t.callStop?.deadlineAt ?? 0,
+      quoteSec: state.config.quoteSec ?? 15,
       remainingCount: t.cases.filter((c) => c.status !== 'opened').length,
       /** 员工端顶部宝箱展示：本桌已开出的宝箱（按开箱顺序，金额均已公开） */
       openedCases: openedCasesPublic(t),

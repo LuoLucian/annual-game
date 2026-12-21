@@ -17,6 +17,11 @@ let draft = null
 let hintLoading = false
 let timer = null
 let toastTimer = null
+let quoteDeadlineAt = 0 // 本地毫秒时间戳：本轮叫停后的报价截止时刻
+let quoteSec = 15
+let replaceOnNext = false // 改价时首次按数字键直接替换旧金额，而不是追加
+let lastStage = ''
+let clockExpiredNotified = false
 
 function flash(msg, isError = false, ms = 2200) {
   toastEl.textContent = msg
@@ -34,6 +39,12 @@ function setConn(on) {
 async function load() {
   try {
     S = await api('/api/banker/state')
+    syncQuoteDeadline()
+    // 叫停后超时/被取消，服务端会自动恢复开箱，这里给银行家明确提示
+    if (lastStage === 'called' && S.table.stage === 'opening' && !S.table.callStopped) {
+      flash('报价超时或叫停已取消，已恢复开箱，可重新叫停报价', true, 3200)
+    }
+    lastStage = S.table.stage
     render()
   } catch {
     setConn(false)
@@ -54,8 +65,9 @@ function firstNeed() {
 function computeState(t) {
   if (t.stage === 'settled' || t.stage === 'decided') return 'waiting'
   if (t.stage === 'offered') {
-    if (t.roundStatus !== 'open') return 'waiting'
-    return editing ? 'open' : 'submitted'
+    // 报价待决期间（含投票已锁定、桌代表尚未决策）允许银行家改价 1 次
+    if (editing && canRevise(t)) return 'open'
+    return 'submitted'
   }
   if (t.stage === 'called') return t.offerLeft > 0 ? 'open' : 'waiting'
   if (t.stage === 'opening') {
@@ -63,6 +75,26 @@ function computeState(t) {
     return t.offerLeft > 0 ? 'open' : 'waiting'
   }
   return 'waiting'
+}
+
+function quoteRemainMs() {
+  const t = S?.table
+  if (!t || t.stage !== 'called' || !quoteDeadlineAt) return 0
+  return Math.max(0, quoteDeadlineAt - Date.now())
+}
+
+/** 用服务端截止时间换算本地截止时刻，避免手机时钟偏差 */
+function syncQuoteDeadline() {
+  const t = S?.table
+  if (!t || t.stage !== 'called' || !t.callStopDeadlineAt) {
+    quoteDeadlineAt = 0
+    clockExpiredNotified = false
+    return
+  }
+  quoteSec = Number(S.quoteSec ?? 15) || 15
+  const nowServer = Number(S.serverNow ?? Date.now())
+  quoteDeadlineAt = Date.now() + Math.max(0, Number(t.callStopDeadlineAt) - nowServer)
+  clockExpiredNotified = false
 }
 
 function canRevise(t) {
@@ -83,11 +115,19 @@ function stageCalled(t) {
 
 function whatFor(t) {
   if (state === 'open') {
-    if (stageCalled(t)) return { badge: '已叫停', turn: '已叫停，请立即报价' }
-    if (editing) return { badge: '可改价', turn: '修改本次报价' }
+    if (stageCalled(t)) {
+      if (quoteRemainMs() <= 0) return { badge: '已超时', turn: '报价超时，正在恢复开箱…' }
+      return { badge: '报价中', turn: `已叫停开箱，请在 ${quoteSec} 秒内报出价格` }
+    }
+    if (editing) return { badge: '可改价', turn: `修改本次报价（最多可改 ${t.maxRevisionsPerOffer ?? 1} 次）` }
     return { badge: '待报价', turn: '轮到你报价' }
   }
-  if (state === 'submitted') return { badge: '已报价', turn: '报价已提交，等待本轮结束' }
+  if (state === 'submitted') {
+    return {
+      badge: '已报价',
+      turn: canRevise(t) ? '报价已提交，可修改 1 次报价' : '报价已提交，等待本轮结束'
+    }
+  }
   if (t.stage === 'settled') return { badge: '已结算', turn: '本桌已结算' }
   if (t.stage === 'decided') return { badge: '已锁定', turn: '桌代表已确认，等待结算' }
   if (t.stage === 'offered') return { badge: '已锁定', turn: '本次报价已锁定' }
@@ -124,7 +164,10 @@ function currentYuan(t) {
 function render() {
   if (!S) return
   const t = S.table
+  if (editing && !(t.stage === 'offered' && canRevise(t))) editing = false
   state = computeState(t)
+  const called = t.stage === 'called'
+  const calledExpired = called && quoteRemainMs() <= 0
   appEl.dataset.state = state === 'open' ? 'open' : state === 'submitted' ? 'submitted' : 'waiting'
   document.body.dataset.state = appEl.dataset.state
 
@@ -145,14 +188,23 @@ function render() {
   // 报价数字
   const value = currentYuan(t)
   $('qval').textContent = value > 0 ? fmtYuan(value * 100) : '0'
-  $('qtag').textContent =
-    state === 'submitted' ? '已提交' : state === 'open' ? (editing ? '改价' : '草稿') : '已锁定'
+  $('qtag').textContent = called
+    ? calledExpired
+      ? '已超时'
+      : '报价中'
+    : state === 'submitted'
+      ? '已提交'
+      : state === 'open'
+        ? editing
+          ? '改价'
+          : '草稿'
+        : '已锁定'
 
   renderAI(t)
 
-  // 键盘仅在 open 可点
+  // 键盘仅在 open 可点；叫停报价超过 15 秒后锁定输入，等服务端自动恢复开箱
   $('pad').querySelectorAll('.key').forEach((b) => {
-    b.disabled = state !== 'open' || submitting
+    b.disabled = state !== 'open' || submitting || calledExpired
   })
 
   // 主按钮：open 时按阶段显示「我要报价（叫停）」或「提交报价」
@@ -171,16 +223,51 @@ function render() {
         : editing
           ? '保存报价'
           : '提交报价'
-    submit.disabled = submitting || (callMode ? (t.offerLeft ?? 0) <= 0 : value <= 0)
+    submit.disabled = submitting || calledExpired || (callMode ? (t.offerLeft ?? 0) <= 0 : value <= 0)
   }
   if (state === 'submitted') {
-    $('qstatus').textContent = '已提交 · 等待本轮结束'
+    const canMod = canRevise(t)
+    const usedRev = t.offerRevisions ?? 0
+    $('qstatus').textContent =
+      usedRev > 0
+        ? '已改价 · 等待本轮结束'
+        : canMod
+          ? '已提交 · 可修改 1 次报价'
+          : '已提交 · 等待本轮结束'
     const mod = $('modify')
-    mod.hidden = !canRevise(t)
-    mod.disabled = !canRevise(t)
+    mod.hidden = !canMod
+    mod.disabled = !canMod
+    const leftRev = Math.max(0, (t.maxRevisionsPerOffer ?? 1) - usedRev)
+    mod.innerHTML = `修改报价（剩 ${leftRev} 次）<span>↗</span>`
   }
 
+  renderClock()
   renderSheet(t)
+}
+
+/** 报价倒计时：仅在叫停阶段显示；剩余 ≤5 秒变红提醒，归零后禁用提交 */
+function renderClock() {
+  const el = $('quoteClock')
+  if (!el) return
+  const t = S?.table
+  const active = !!t && t.stage === 'called'
+  el.hidden = !active
+  if (!active) {
+    el.classList.remove('urgent', 'expired')
+    clockExpiredNotified = false
+    return
+  }
+  const ms = quoteRemainMs()
+  const sec = Math.max(0, Math.ceil(ms / 1000))
+  $('qcSec').textContent = String(sec).padStart(2, '0')
+  const total = Math.max(1, quoteSec * 1000)
+  $('qcBar').style.width = `${Math.max(0, Math.min(100, (ms / total) * 100))}%`
+  el.classList.toggle('urgent', sec <= 5 && ms > 0)
+  el.classList.toggle('expired', ms <= 0)
+  if (ms <= 0 && !clockExpiredNotified) {
+    clockExpiredNotified = true
+    if (state === 'open') render()
+  }
 }
 
 function renderAI(t) {
@@ -223,7 +310,8 @@ function renderSheet(t) {
     <li><b>AI 提示</b>每桌 1 次，点击后给出建议报价与区间，结果只在本机与大屏展示。</li>
     <li>每轮开箱最多报价 <b>${t.offerLimit ?? S.offerLimit ?? 2}</b> 次（本轮已用 ${t.roundOfferCount ?? 0} 次、剩 ${t.offerLeft ?? 0} 次，含改价）；新一轮开箱重新计数，不设整桌总次数上限。</li>
     <li>本次报价待决时可改价 <b>${t.maxRevisionsPerOffer ?? 1}</b> 次。</li>
-    <li>开满前 <b>${firstNeed()}</b> 箱后可点「我要报价」叫停开箱；叫停不计报价次数，真正提交报价才算一次。</li>
+    <li>开满前 <b>${firstNeed()}</b> 箱后可点「我要报价」叫停开箱；叫停后须在 <b>${S.quoteSec ?? 15} 秒</b>内报出价格，超时会自动恢复开箱，可重新叫停。</li>
+    <li>叫停不计报价次数，真正提交报价才算一次；提交后在桌代表确认前可修改报价 <b>${t.maxRevisionsPerOffer ?? 1}</b> 次。</li>
     <li>报价须为 10 元整数倍且不超过最高档；桌代表确认后本次报价锁定，不能再改。</li>
     <li>累计开满 <b>${earlyNeed}</b> 箱后，桌代表可提前开箱直接结算。</li>`
   const reco = hint
@@ -248,8 +336,14 @@ function renderSheet(t) {
 
 function setDraftFromPad(key) {
   if (!S || state !== 'open') return
-  if (key === 'clear') draft = 0
-  else {
+  if (key === 'clear') {
+    draft = 0
+    replaceOnNext = false
+  } else {
+    if (replaceOnNext) {
+      draft = 0
+      replaceOnNext = false
+    }
     const base = draft === null ? 0 : draft
     const next = `${base > 0 ? base : ''}${key}`.slice(0, 7)
     draft = Math.min(maxYuan(), Number(next) || 0)
@@ -267,6 +361,9 @@ $('submit').addEventListener('click', () => {
   if (!S || submitting) return
   const t = S.table
   if (state !== 'open') return
+  if (t.stage === 'called' && quoteRemainMs() <= 0) {
+    return flash('报价超时，正在恢复开箱，请稍后重新叫停报价', true)
+  }
   const callMode = t.stage === 'opening' && !stageCalled(t) && !editing
   if (callMode) {
     if ((t.offerLeft ?? 0) <= 0) return flash('本轮报价次数已用完，下一次开箱后可重新报价', true)
@@ -280,6 +377,7 @@ $('modify').addEventListener('click', () => {
   if (!canRevise(S.table)) return
   editing = true
   draft = S.table.offer != null ? Math.round(S.table.offer / 100) : 0
+  replaceOnNext = true
   render()
 })
 
@@ -312,8 +410,9 @@ async function callStop() {
   try {
     await api('/api/banker/request-offer', { tableNo: S.currentTableNo })
     if (navigator.vibrate) navigator.vibrate([15, 30, 15])
-    flash('已叫停开箱，请立即填写报价')
+    flash(`已叫停开箱，请在 ${S.quoteSec ?? 15} 秒内报出价格`, false, 2600)
     editing = false
+    replaceOnNext = false
     // v1.3.2：保留已回填的 AI 建议金额，叫停后可直接提交
     await load()
   } catch (err) {
@@ -329,6 +428,9 @@ async function callStop() {
 async function submitOffer() {
   if (!S || submitting) return
   const t = S.table
+  if (t.stage === 'called' && quoteRemainMs() <= 0) {
+    return flash('报价超时，正在恢复开箱，请稍后重新叫停报价', true)
+  }
   // v1.3.2：与界面显示共用 currentYuan，避免「显示 540、提交为空」
   const v = clampYuan(currentYuan(t))
   if (v <= 0) return flash('请先填写报价金额', true)
@@ -343,6 +445,7 @@ async function submitOffer() {
     }
     await api('/api/banker/offer', body)
     editing = false
+    replaceOnNext = false
     draft = null
     if (navigator.vibrate) navigator.vibrate([20, 40, 20])
     flash(wasEditing ? '已改价，请等待桌代表确认' : '报价已提交，等待桌代表确认')
@@ -369,6 +472,7 @@ async function useHint() {
     // v1.3.1：回填使用接口原值，只校验 10 元整数倍与上限，不做二次取整
     const rawYuan = Math.round(Number(res.hint.offer) / 100)
     draft = rawYuan % 10 === 0 && rawYuan <= maxYuan() ? rawYuan : clampYuan(rawYuan)
+    replaceOnNext = false
     flash(`AI 建议 ¥${fmtYuan(res.hint.offer)} · 区间 ¥${fmtYuan(res.hint.low)}–¥${fmtYuan(res.hint.high)}`, false, 5000)
     await load()
   } catch (err) {
@@ -391,6 +495,9 @@ createRealtime({
 setInterval(() => {
   if (!document.hidden) load()
 }, 4000)
+setInterval(() => {
+  if (!document.hidden) renderClock()
+}, 200)
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) load()
 })

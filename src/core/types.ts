@@ -41,6 +41,8 @@ export interface SessionConfig {
   offerLimit: number
   /** 每次报价可改价次数上限：默认 1，可配 0–3；0 表示隐藏改价入口 */
   maxRevisionsPerOffer: number
+  /** 银行家点「我要报价」后的报价限时（秒），默认 15 */
+  quoteSec?: number
   /** AI 计算过程停留时长（秒），默认 5；结论出现前的倒计时 */
   aiRevealSec: number
   /** AI 结论展示完自动回主大屏的停留时长（秒），默认 15 */

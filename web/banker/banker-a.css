@@ -26,6 +26,24 @@
 .ai-reco .ar-s { margin-top: 2px; font-size: var(--fs-small); color: var(--ivory-2); }
 .ai-reco p { margin: 4px 0 0; font-size: var(--fs-small); color: var(--muted); line-height: 1.5; }
 
+/* 报价倒计时：点「我要报价」后出现，15 秒限时 */
+.quote-clock { margin-top: 12px; padding: 10px 12px 11px; border: 1px solid rgba(240, 201, 122, 0.32); background: linear-gradient(120deg, rgba(240, 201, 122, 0.12), rgba(120, 16, 28, 0.2)); }
+.quote-clock[hidden] { display: none; }
+.qc-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.qc-label { font-size: 11px; letter-spacing: 0.22em; color: var(--gold-hi); }
+.qc-hint { font-size: 10px; letter-spacing: 0.04em; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qc-main { display: flex; align-items: baseline; gap: 5px; margin-top: 4px; }
+.qc-main b { font-family: var(--serif); font-size: 32px; line-height: 1; font-weight: 700; color: var(--gold-hi); font-variant-numeric: tabular-nums; }
+.qc-main .qc-unit { font-size: 12px; color: var(--gold); }
+.qc-bar { margin-top: 8px; height: 4px; background: rgba(0, 0, 0, 0.35); overflow: hidden; }
+.qc-bar i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, var(--gold), var(--gold-hi)); transition: width 0.2s linear; }
+.quote-clock.urgent { border-color: rgba(255, 100, 114, 0.7); background: linear-gradient(120deg, rgba(160, 28, 42, 0.3), rgba(60, 10, 16, 0.32)); animation: qcPulse 0.8s ease-in-out infinite; }
+.quote-clock.urgent .qc-main b, .quote-clock.urgent .qc-label { color: #ff9da7; }
+.quote-clock.urgent .qc-bar i { background: linear-gradient(90deg, #ff7d8a, #ff4d5f); }
+.quote-clock.expired { border-color: rgba(255, 100, 114, 0.85); opacity: 0.92; animation: none; }
+.quote-clock.expired .qc-main b { color: #ff7d8a; }
+@keyframes qcPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 77, 95, 0); } 50% { box-shadow: 0 0 0 3px rgba(255, 77, 95, 0.16); } }
+
 /* 数字键盘禁用态 */
 .pad .key:disabled { opacity: 0.28; cursor: default; }
 .submit:disabled { opacity: 0.5; }

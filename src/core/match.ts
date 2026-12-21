@@ -340,7 +340,8 @@ export function applyEvent(state: SessionState, event: GameEvent): void {
       if (table.stage !== 'opening' && table.stage !== 'called' && table.stage !== 'offered') return
       if (!table.initialNo) return
       const r = currentRound(table)
-      const pending = r.offer != null && r.offerVersion != null && r.status === 'open'
+      // 待决报价含投票已锁定但尚未决策的情况，此时仍允许银行家改价一次
+      const pending = r.offer != null && r.offerVersion != null && (table.stage === 'offered' || r.status === 'open')
       const asRevision = !!event.asRevision
       const roundOfferUsed = r.offerCount ?? r.offerHistory?.length ?? 0
       if (roundOfferUsed >= (config.offerLimit ?? 2)) return

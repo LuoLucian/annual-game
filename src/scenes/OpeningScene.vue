@@ -218,7 +218,7 @@ watch(
         <div class="ci-card">
           <span class="ci-tag">银 行 家 叫 停</span>
           <div class="ci-title">正在报价</div>
-          <p class="ci-sub">开箱已暂停 · 请等待银行家正式报价</p>
+          <p class="ci-sub">开箱已暂停 · 银行家须在 {{ session.config.quoteSec ?? 15 }} 秒内报出价格</p>
         </div>
       </div>
     </Transition>

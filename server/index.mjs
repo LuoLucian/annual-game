@@ -282,6 +282,7 @@ store.on((msg) => {
       clearAiReturnTimer()
     }
     if (msg.event?.type === 'representative_decision') scheduleDecisionReturn(msg.event.tableNo)
+    if (msg.event?.type === 'round_continue') clearDecisionTimer()
     if (msg.event?.type === 'screen_control_set') {
       scheduleScreenOff()
       // 开关变化用快照同步，保证大屏端光标与可点状态立刻跟着变
@@ -327,7 +328,8 @@ function fromScreen(req) {
   return String(req.headers['x-screen-source'] ?? '') === 'screen'
 }
 
-/* 决策页过渡：播 1 秒后自动回开箱页（继续开箱时直接接着开下一箱），避免停住不跳 */
+/* 决策页过渡：不成交结果展示 10 秒后自动回开箱页（期间可在大屏点击立即返回） */
+const DECISION_RETURN_MS = 10_000
 let decisionTimer = null
 function clearDecisionTimer() {
   if (decisionTimer) clearTimeout(decisionTimer)
@@ -335,24 +337,26 @@ function clearDecisionTimer() {
 }
 function scheduleDecisionReturn(tableNo) {
   clearDecisionTimer()
+  const t0 = tableByNo(tableNo)
+  if (!t0 || t0.decision !== 'no_deal') return
   decisionTimer = setTimeout(() => {
     decisionTimer = null
     const s = store.state
     if (s.page !== 'decision') return
     const t = tableByNo(tableNo)
     if (!t || t.stage === 'settled') return
-    // 成交需等后台「确认结算」；继续开箱则直接接着开下一箱（v1.2.5 取消批次）
+    // 成交需等后台「确认结算」；继续开箱展示 10 秒后自动接着开下一箱
     if (t.decision !== 'no_deal') return
     const result = store.commit(
       { type: 'round_continue', tableNo },
-      { actor: 'auto', detail: '决策过渡结束，自动回到开箱继续下一箱', silent: true }
+      { actor: 'auto', detail: '决策结果展示 10 秒结束，自动回到开箱继续下一箱', silent: true }
     )
     if (result.ok) return
     store.commit(
       { type: 'show_page', page: 'opening' },
-      { actor: 'auto', detail: '决策过渡结束，自动回到开箱页', silent: true }
+      { actor: 'auto', detail: '决策结果展示结束，自动回到开箱页', silent: true }
     )
-  }, 1000)
+  }, DECISION_RETURN_MS)
 }
 
 /* --------------------------------- 业务 --------------------------------- */
@@ -977,6 +981,8 @@ const server = http.createServer(async (req, res) => {
         maxRevisionsPerOffer: s.config.maxRevisionsPerOffer ?? 1,
         aiRevealSec: s.config.aiRevealSec ?? 5,
         aiReturnSec: s.config.aiReturnSec ?? 15,
+        quoteSec: s.config.quoteSec ?? 15,
+        serverNow: Date.now(),
         table: {
           no: t.no,
           name: t.name,
@@ -986,6 +992,7 @@ const server = http.createServer(async (req, res) => {
           /** v1.2.5：叫停后银行家端立即进入报价状态，员工端同步提示 */
           callStopped: !!t.callStop?.active,
           callStopAt: t.callStop?.at ?? 0,
+          callStopDeadlineAt: t.callStop?.deadlineAt ?? 0,
           tiers: tierStates(s.config, t),
           tierLeft: tierStates(s.config, t).filter((x) => !x.out).length,
           remainingCount: t.cases.filter((c) => c.status !== 'opened').length,
@@ -1127,9 +1134,16 @@ const server = http.createServer(async (req, res) => {
       if (!table) return fail(res, 404, '桌号不存在')
       if (table.no !== store.state.currentTableNo) return fail(res, 409, '当前不是本桌挑战')
       const action = String(body.action ?? '')
-      // 允许动作：选初始箱 / 开箱 / 使用 AI / 桌代表成交或不成交
-      if (action !== 'select' && action !== 'open' && action !== 'ai' && action !== 'deal' && action !== 'no_deal') {
-        return fail(res, 403, '大屏只允许选箱、开箱、使用 AI 与成交决策')
+      // 允许动作：选初始箱 / 开箱 / 使用 AI / 桌代表成交或不成交 / 决策页立即返回开箱
+      if (
+        action !== 'select' &&
+        action !== 'open' &&
+        action !== 'ai' &&
+        action !== 'deal' &&
+        action !== 'no_deal' &&
+        action !== 'return_opening'
+      ) {
+        return fail(res, 403, '大屏只允许选箱、开箱、使用 AI、成交决策与返回开箱')
       }
       // 每次有效操作刷新空闲计时（不写事件、不写审计，仅续期）
       const touch = () => {
@@ -1189,6 +1203,22 @@ const server = http.createServer(async (req, res) => {
           { actor: 'screen', detail: `大屏桌代表确认${label}` }
         )
         if (result.ok) touch()
+        return result.ok ? ok(res) : fail(res, 409, result.error)
+      }
+
+      if (action === 'return_opening') {
+        const s2 = store.state
+        if (table.stage !== 'decided' || table.decision !== 'no_deal' || s2.page !== 'decision') {
+          return fail(res, 409, '当前不在不成交决策展示页，无需返回开箱')
+        }
+        const result = store.commit(
+          { type: 'round_continue', tableNo: table.no },
+          { actor: 'screen', detail: '大屏点击立即返回开箱页' }
+        )
+        if (result.ok) {
+          clearDecisionTimer()
+          touch()
+        }
         return result.ok ? ok(res) : fail(res, 409, result.error)
       }
 
@@ -1285,6 +1315,7 @@ const server = http.createServer(async (req, res) => {
           earlyOpenAfter: Number(body.earlyOpenAfter ?? 5),
           offerLimit: Number(body.offerLimit ?? 2),
           maxRevisionsPerOffer: Number(body.maxRevisionsPerOffer ?? 1),
+          quoteSec: Number(body.quoteSec ?? 15),
           reopenPerVersion: Number(body.reopenPerVersion ?? 1),
           screenIdleMin: Number(body.screenIdleMin ?? 10),
           aiRevealSec: Number(body.aiRevealSec ?? 5),
@@ -1682,6 +1713,22 @@ server.on('upgrade', (req, socket, head) => {
 })
 
 /* -------------------------------- 定时校正 -------------------------------- */
+
+/** 银行家报价限时：点「我要报价」后超过 quoteSec（默认 15 秒）未提交，自动恢复开箱 */
+setInterval(() => {
+  const s = store.state
+  if (!s || !Array.isArray(s.tables)) return
+  const now = Date.now()
+  for (const t of s.tables) {
+    if (t.stage === 'called' && t.callStop?.active && t.callStop.deadlineAt && now >= t.callStop.deadlineAt) {
+      const sec = s.config?.quoteSec ?? 15
+      store.commit(
+        { type: 'call_stop_cancel', tableNo: t.no, reason: 'timeout' },
+        { actor: 'auto', detail: `银行家 ${sec} 秒内未报出价格，自动恢复开箱` }
+      )
+    }
+  }
+}, 400)
 
 setInterval(() => {
   wsClients.forEach((client) => {
