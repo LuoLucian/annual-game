@@ -36,7 +36,7 @@ export const DEFAULT_CONFIG: SessionConfig = {
   aiPerTable: 1,
   leaderPoolCap: null,
   earlyOpenAfter: 5,
-  offerLimit: 3,
+  offerLimit: 2,
   maxRevisionsPerOffer: 1,
   aiRevealSec: 5,
   aiReturnSec: 15

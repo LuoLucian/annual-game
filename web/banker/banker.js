@@ -102,7 +102,7 @@ function whatFor(t) {
     }
   }
   if ((t.offerLeft ?? 0) <= 0) {
-    return { badge: '等待中', turn: `本桌 ${t.offerLimit ?? 3} 次报价已用完` }
+    return { badge: '等待中', turn: `本轮 ${t.offerLimit ?? 2} 次报价已用完，下一轮开箱可重新报价` }
   }
   return { badge: '开箱中', turn: '银行家可点「我要报价」叫停开箱' }
 }
@@ -221,7 +221,8 @@ function renderSheet(t) {
   const hint = t.aiHint
   $('sheetRules').innerHTML = `
     <li><b>AI 提示</b>每桌 1 次，点击后给出建议报价与区间，结果只在本机与大屏展示。</li>
-    <li>每桌最多报价 <b>${t.offerLimit ?? S.offerLimit ?? 3}</b> 次；本次报价待决时可改价 <b>${t.maxRevisionsPerOffer ?? 1}</b> 次。</li>
+    <li>每轮开箱最多报价 <b>${t.offerLimit ?? S.offerLimit ?? 2}</b> 次（本轮已用 ${t.roundOfferCount ?? 0} 次、剩 ${t.offerLeft ?? 0} 次，含改价）；新一轮开箱重新计数，不设整桌总次数上限。</li>
+    <li>本次报价待决时可改价 <b>${t.maxRevisionsPerOffer ?? 1}</b> 次。</li>
     <li>开满前 <b>${firstNeed()}</b> 箱后可点「我要报价」叫停开箱；叫停不计报价次数，真正提交报价才算一次。</li>
     <li>报价须为 10 元整数倍且不超过最高档；桌代表确认后本次报价锁定，不能再改。</li>
     <li>累计开满 <b>${earlyNeed}</b> 箱后，桌代表可提前开箱直接结算。</li>`
@@ -268,7 +269,7 @@ $('submit').addEventListener('click', () => {
   if (state !== 'open') return
   const callMode = t.stage === 'opening' && !stageCalled(t) && !editing
   if (callMode) {
-    if ((t.offerLeft ?? 0) <= 0) return flash('本桌报价次数已用完，不能再叫停', true)
+    if ((t.offerLeft ?? 0) <= 0) return flash('本轮报价次数已用完，下一次开箱后可重新报价', true)
     return callStop()
   }
   submitOffer()
@@ -304,7 +305,7 @@ async function callStop() {
   if ((t.openedCount ?? 0) < firstNeed()) {
     return flash(`需先开满前 ${firstNeed()} 个箱子才能叫停报价（已开 ${t.openedCount ?? 0} 箱）`, true)
   }
-  if ((t.offerLeft ?? 0) <= 0) return flash('本桌报价次数已用完，不能再叫停', true)
+  if ((t.offerLeft ?? 0) <= 0) return flash('本轮报价次数已用完，下一次开箱后可重新报价', true)
   stopLoading = true
   submitting = true
   render()

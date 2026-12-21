@@ -41,8 +41,8 @@ export const DEFAULT_CONFIG = {
   leaderPoolCap: null,
   /** 累计开满多少个箱子后，可随时提前开本桌初始箱结束（默认 5） */
   earlyOpenAfter: 5,
-  /** 每桌报价次数上限：默认 3（紧凑 2、极简 1） */
-  offerLimit: 3,
+  /** 每轮开箱的报价次数上限：默认 2（极简 1） */
+  offerLimit: 2,
   /** 每次报价可改价次数上限：默认 1，可配 0–3；0 表示隐藏改价入口 */
   maxRevisionsPerOffer: 1,
   /** AI 计算过程停留时长（秒），默认 5；结论出现前的倒计时 */
@@ -169,7 +169,9 @@ function makeRound(no, targetCount = 0) {
   return {
     no,
     offer: null,
-    /** 本批报价的全局版本号（每桌从 1 递增），大屏显示「第 N 次报价」 */
+    /** 本轮已提交的报价次数（含改价），用于每轮报价上限；新轮次归零 */
+    offerCount: 0,
+    /** 本批报价的全局版本号（每桌从 1 递增），给版本校验用 */
     offerVersion: null,
     /** 报价去向：null / pending / accepted / rejected / forfeited / dropped */
     offerStatus: null,
@@ -224,7 +226,7 @@ export function createTable(config, no, seed) {
     /** 银行家 AI 提示：每桌 1 次，结果与次数随本桌重置 */
     aiHint: null,
     aiHintCount: 0,
-    /** 本桌累计报价次数（含改价），达到 offerLimit 后不再接受新报价 */
+    /** 本桌累计报价版本号（全局，含改价），用于版本校验与审计；每轮次数上限见 round.offerCount */
     offerSeq: 0,
     decision: null,
     settle: null,
@@ -267,7 +269,10 @@ export function currentTable(state) {
 }
 
 export function currentRound(table) {
-  return table.rounds.find((r) => r.no === table.roundNo) ?? table.rounds[table.rounds.length - 1]
+  const r = table.rounds.find((x) => x.no === table.roundNo) ?? table.rounds[table.rounds.length - 1]
+  // 兼容旧场次存档：缺失本轮报价次数时按本轮报价历史长度补齐
+  if (r && r.offerCount == null) r.offerCount = r.offerHistory?.length ?? 0
+  return r
 }
 
 function ensureRound(table, no, config) {
@@ -287,14 +292,33 @@ export function pendingOffer(table) {
   return r
 }
 
-/** 本桌报价剩余次数 */
+/** 本轮开箱剩余报价次数（每轮最多 offerLimit 次，默认 2 次；新轮次重新计数） */
 export function offerLeft(table, config) {
-  return Math.max(0, (config?.offerLimit ?? 3) - (table.offerSeq ?? 0))
+  const r = currentRound(table)
+  const used = r?.offerCount ?? r?.offerHistory?.length ?? 0
+  return Math.max(0, (config?.offerLimit ?? 2) - used)
 }
 
 /** 已开普通箱数（v1.2.5 口径：不计初始箱，初始箱单列展示，X 永远不超过 11） */
 export function openedCount(table) {
   return table.cases.filter((c) => c.status === 'opened' && c.no !== table.initialNo).length
+}
+
+/** 已开出的普通箱（按开箱先后排序，仅含已公开的箱号与金额；不含初始箱） */
+export function openedCasesPublic(table) {
+  const order = []
+  for (const r of table.rounds ?? []) {
+    for (const no of r.openedNos ?? []) {
+      if (no !== table.initialNo && !order.includes(no)) order.push(no)
+    }
+  }
+  for (const c of table.cases) {
+    if (c.status === 'opened' && c.no !== table.initialNo && !order.includes(c.no)) order.push(c.no)
+  }
+  return order
+    .map((no) => table.cases.find((c) => c.no === no))
+    .filter(Boolean)
+    .map((c) => ({ no: c.no, amount: c.amount, tier: c.tier }))
 }
 
 /** 银行家最早可叫停/报价前的必需开箱数：取首批开箱数（默认 3） */
@@ -735,6 +759,12 @@ export function applyEvent(state, event) {
       const r = currentRound(table)
       const pending = r.offer != null && r.offerVersion != null && r.status === 'open'
       const asRevision = !!event.asRevision
+      const roundOfferUsed = r.offerCount ?? r.offerHistory?.length ?? 0
+      const roundOfferLimit = config.offerLimit ?? 2
+      // 每轮开箱最多报价 N 次（默认 2 次，含改价）；新轮次自动重新计数，不再限制整桌总次数
+      if (roundOfferUsed >= roundOfferLimit) {
+        return { ok: false, error: `本轮 ${roundOfferLimit} 次报价已用完，不再接受新报价（下一轮开箱可重新报价）` }
+      }
 
       if (pending) {
         if (!asRevision) {
@@ -752,9 +782,6 @@ export function applyEvent(state, event) {
         }
       } else {
         if (asRevision) return { ok: false, error: '当前没有可改价的待决报价' }
-        if ((table.offerSeq ?? 0) >= (config.offerLimit ?? 3)) {
-          return { ok: false, error: `本桌 ${config.offerLimit ?? 3} 次报价已用完，不再接受新报价` }
-        }
       }
 
       // 报价更新：旧票置 superseded 并清空，投票重新开启
@@ -766,6 +793,7 @@ export function applyEvent(state, event) {
       r.votes = { deal: 0, noDeal: 0 }
 
       table.offerSeq = (table.offerSeq ?? 0) + 1
+      r.offerCount = roundOfferUsed + 1
       const version = table.offerSeq
       r.offer = offer
       r.offerVersion = version
@@ -865,9 +893,9 @@ export function applyEvent(state, event) {
       if (openedCount(table) < needFirst) {
         return { ok: false, error: `需先开满前 ${needFirst} 个箱子才能叫停报价（当前已开 ${openedCount(table)} 箱）` }
       }
-      // v1.2.6：报价次数已用完时不允许叫停，避免叫停后无法提交报价
-      if ((table.offerSeq ?? 0) >= (config.offerLimit ?? 3)) {
-        return { ok: false, error: `本桌 ${config.offerLimit ?? 3} 次报价已用完，不能再叫停` }
+      // 本轮报价次数已用完时不允许叫停，避免叫停后无法提交报价
+      if (offerLeft(table, config) <= 0) {
+        return { ok: false, error: `本轮 ${config.offerLimit ?? 2} 次报价已用完，不能再叫停` }
       }
       if (state.page === 'ai') return { ok: false, error: 'AI 分析展示中，不能叫停' }
       table.callStop = {
@@ -1149,7 +1177,7 @@ export function adminSession(state) {
       aiPerTable: c.aiPerTable,
       leaderPoolCap: c.leaderPoolCap,
       earlyOpenAfter: c.earlyOpenAfter ?? 5,
-      offerLimit: c.offerLimit ?? 3,
+      offerLimit: c.offerLimit ?? 2,
       maxRevisionsPerOffer: c.maxRevisionsPerOffer ?? 1,
       aiRevealSec: c.aiRevealSec ?? 5,
       aiReturnSec: c.aiReturnSec ?? 15,
@@ -1178,7 +1206,8 @@ export function adminSession(state) {
       joined: Object.keys(t.devices ?? {}).length,
       voteBase: voteBase(t),
       offerSeq: t.offerSeq ?? 0,
-      offerLimit: c.offerLimit ?? 3,
+      roundOfferCount: currentRound(t).offerCount ?? 0,
+      offerLimit: c.offerLimit ?? 2,
       offerLeft: offerLeft(t, c),
       maxRevisionsPerOffer: c.maxRevisionsPerOffer ?? 1,
       aiOfferVersion: t.aiOfferVersion ?? null,
@@ -1210,6 +1239,7 @@ export function adminSession(state) {
       rounds: t.rounds.map((r) => ({
         no: r.no,
         offer: r.offer,
+        offerCount: r.offerCount ?? r.offerHistory?.length ?? 0,
         offerVersion: r.offerVersion,
         offerRevisions: r.offerRevisions,
         offerStatus: r.offerStatus ?? null,
@@ -1256,7 +1286,7 @@ export function tableView(state, tableNo) {
       rounds: state.config.rounds,
       openPerRound: state.config.openPerRound,
       earlyOpenAfter: state.config.earlyOpenAfter ?? 5,
-      offerLimit: state.config.offerLimit ?? 3,
+      offerLimit: state.config.offerLimit ?? 2,
       maxRevisionsPerOffer: state.config.maxRevisionsPerOffer ?? 1,
       aiRevealSec: state.config.aiRevealSec ?? 5,
       aiReturnSec: state.config.aiReturnSec ?? 15,
@@ -1280,7 +1310,8 @@ export function tableView(state, tableNo) {
       joined: Object.keys(t.devices ?? {}).length,
       voteBase: voteBase(t),
       offerSeq: t.offerSeq ?? 0,
-      offerLimit: state.config.offerLimit ?? 3,
+      roundOfferCount: r.offerCount ?? 0,
+      offerLimit: state.config.offerLimit ?? 2,
       offerLeft: offerLeft(t, state.config),
       maxRevisionsPerOffer: state.config.maxRevisionsPerOffer ?? 1,
       tiers: tierStates(state.config, t),
@@ -1294,6 +1325,8 @@ export function tableView(state, tableNo) {
       callStopped: !!t.callStop?.active,
       callStopAt: t.callStop?.at ?? 0,
       remainingCount: t.cases.filter((c) => c.status !== 'opened').length,
+      /** 员工端顶部宝箱展示：本桌已开出的宝箱（按开箱顺序，金额均已公开） */
+      openedCases: openedCasesPublic(t),
       targetCount: r.targetCount,
       openedThisRound: r.openedNos.slice(),
       offer: r.offer,
@@ -1311,6 +1344,7 @@ export function tableView(state, tableNo) {
       rounds: t.rounds.map((x) => ({
         no: x.no,
         offer: x.offer,
+        offerCount: x.offerCount ?? x.offerHistory?.length ?? 0,
         offerVersion: x.offerVersion,
         votes: { ...x.votes },
         status: x.status,

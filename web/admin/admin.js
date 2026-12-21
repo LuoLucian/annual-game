@@ -245,7 +245,7 @@ function renderConsole() {
         </div>`
       })
       .join('') || '<p class="muted">暂无报价记录</p>') +
-    `<div class="round-row"><span class="l">本桌累计报价</span><span class="r">第 ${t.offerSeq ?? 0} 次 / 上限 ${t.offerLimit ?? 3} 次</span></div>` +
+    `<div class="round-row"><span class="l">本轮报价</span><span class="r">第 ${t.roundOfferCount ?? 0} / ${t.offerLimit ?? 2} 次（每轮最多 ${t.offerLimit ?? 2} 次，新轮次重新计数）</span></div>` +
     (r.offer != null
       ? `<button class="btn sm" data-act="confirmOffer" style="margin-top:10px;width:100%">确认报价并同步大屏</button>`
       : '') +
@@ -294,7 +294,7 @@ function renderConfigSummary() {
       <tr><th>桌数</th><td>${c.tableCount}</td><th>开箱总数</th><td>11 箱（12 档扣除初始箱）</td></tr>
       <tr><th>开箱节奏</th><td>开局连开 3 箱，之后每开 1 箱</td><th>投票人数</th><td>不设上限 · 按实时扫码去重人数</td></tr>
       <tr><th>初始银行家奖金池</th><td>${money(c.leaderInitialPool)}</td><th>每桌 AI</th><td>${c.aiPerTable} 次</td></tr>
-      <tr><th>每桌报价上限</th><td>${c.offerLimit ?? 3} 次</td><th>每次报价可改价</th><td>${c.maxRevisionsPerOffer ?? 1} 次</td></tr>
+      <tr><th>每轮报价上限</th><td>${c.offerLimit ?? 2} 次</td><th>每次报价可改价</th><td>${c.maxRevisionsPerOffer ?? 1} 次</td></tr>
       <tr><th>同一报价重开投票</th><td>${c.reopenPerVersion ?? 1} 次 / 版本</td><th>大屏操作空闲关闭</th><td>${c.screenIdleMin ?? 10} 分钟</td></tr>
       <tr><th>AI 分析时长</th><td>${c.aiRevealSec ?? 5} 秒后揭晓结论</td><th>AI 结论停留</th><td>${c.aiReturnSec ?? 15} 秒后自动回主大屏</td></tr>
       <tr><th>提前开箱阈值</th><td>累计开满 ${c.earlyOpenAfter ?? 5} 箱</td><td colspan="2"></td></tr>
@@ -307,7 +307,7 @@ function fillConfigForm() {
   $('cfgTables').value = c.tableCount
   $('cfgAi').value = c.aiPerTable
   $('cfgEarly').value = c.earlyOpenAfter ?? 5
-  $('cfgOfferLimit').value = c.offerLimit ?? 3
+  $('cfgOfferLimit').value = c.offerLimit ?? 2
   $('cfgMaxRev').value = c.maxRevisionsPerOffer ?? 1
   $('cfgReopen').value = c.reopenPerVersion ?? 1
   $('cfgScreenIdle').value = c.screenIdleMin ?? 10

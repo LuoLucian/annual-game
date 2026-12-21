@@ -2,10 +2,11 @@
 import { onMounted, onUnmounted, ref } from 'vue'
 
 /**
- * 羊年祥瑞自定义光标（大屏操作模式）：
- * - 玉白鎏金羊首造型，取消手型；整体缩小到约 28px，落点对准羊鼻；
- * - 移动时喷出金红星屑拖尾，点击保留轻量金红涟漪；
- * - 层级高于二次确认弹层（9995），弹层内也能看见并精确点击。
+ * 羊年祥瑞指针（大屏操作模式）：
+ * - 清晰的传统指针轮廓，尖端即真实落点（热点在左上角），一眼能看出点在哪；
+ * - 玉白鎏金箭身 + 深绛描边，尾部卷一枚鎏金羊角纹，保留羊年精致感；
+ * - 整体缩小到约 24px，移动时在身后留下金红玉白星屑拖尾，不遮挡指针尖端；
+ * - 层级高于二次确认弹层（9995），弹层内也能看见并精确点击；不再有手型。
  */
 const x = ref(-200)
 const y = ref(-200)
@@ -43,6 +44,9 @@ function spawnTrail(cx: number, cy: number, burst = false) {
   const now = performance.now()
   const dist = Math.hypot(cx - lastTrailX, cy - lastTrailY)
   if (!burst && (now - lastTrailAt < 28 || dist < 2.5)) return
+  // 拖尾落在指针后方（上一次位置），避免遮挡指针尖端
+  const bx = Number.isFinite(lastTrailX) && lastTrailX > -500 ? lastTrailX : cx
+  const by = Number.isFinite(lastTrailY) && lastTrailY > -500 ? lastTrailY : cy
   lastTrailAt = now
   lastTrailX = cx
   lastTrailY = cy
@@ -50,21 +54,21 @@ function spawnTrail(cx: number, cy: number, burst = false) {
   for (let i = 0; i < count; i++) {
     const id = ++tid
     const ang = Math.random() * Math.PI * 2
-    const drift = (burst ? 10 : 4) + Math.random() * 8
+    const drift = (burst ? 9 : 4) + Math.random() * 7
     trail.value.push({
       id,
-      x: cx + (Math.random() - 0.5) * 6,
-      y: cy + (Math.random() - 0.5) * 6,
+      x: bx + 6 + (Math.random() - 0.5) * 8,
+      y: by + 8 + (Math.random() - 0.5) * 8,
       dx: Math.cos(ang) * drift,
-      dy: Math.sin(ang) * drift - 5,
-      s: 0.55 + Math.random() * 0.65,
+      dy: Math.sin(ang) * drift - 4,
+      s: 0.5 + Math.random() * 0.55,
       tone: Math.floor(Math.random() * 3)
     })
     setTimeout(() => {
       trail.value = trail.value.filter((p) => p.id !== id)
-    }, 760)
+    }, 720)
   }
-  if (trail.value.length > 20) trail.value = trail.value.slice(-20)
+  if (trail.value.length > 18) trail.value = trail.value.slice(-18)
 }
 
 function flush() {
@@ -90,7 +94,7 @@ function onDown(e: PointerEvent) {
   spawnTrail(e.clientX, e.clientY, true)
   setTimeout(() => {
     ripples.value = ripples.value.filter((r) => r.id !== id)
-  }, 820)
+  }, 760)
 }
 
 function onLeave() {
@@ -140,81 +144,48 @@ onUnmounted(() => {
       <i></i><i></i>
     </div>
 
-    <!-- 落点对准羊鼻（SVG 内 18,25，28px 显示下约 15,21），整体向左上偏移 -->
+    <!-- 指针尖端在 SVG 的 (2.4, 2)，24px 显示下热点约 (2, 2) -->
     <div
       class="screen-cursor"
       :class="{ hover, hidden: !visible }"
-      :style="{ transform: `translate3d(${x - 15}px, ${y - 21}px, 0)` }"
+      :style="{ transform: `translate3d(${x - 2}px, ${y - 2}px, 0)` }"
     >
       <span class="cur-aura"></span>
 
-      <svg class="cur-sheep" width="28" height="27" viewBox="0 0 36 34">
+      <svg class="cur-pointer" width="24" height="27" viewBox="0 0 28 32">
         <defs>
-          <linearGradient id="sheepHorn" x1="0" y1="0" x2="1" y2="1">
+          <linearGradient id="ptrBody" x1="0.1" y1="0" x2="0.9" y2="1">
+            <stop offset="0" stop-color="#fffaf0" />
+            <stop offset="0.42" stop-color="#f7e3ba" />
+            <stop offset="0.76" stop-color="#e4bd75" />
+            <stop offset="1" stop-color="#bd8737" />
+          </linearGradient>
+          <linearGradient id="ptrEdge" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#7c1220" />
+            <stop offset="0.55" stop-color="#570913" />
+            <stop offset="1" stop-color="#36050b" />
+          </linearGradient>
+          <linearGradient id="ptrHorn" x1="0" y1="0" x2="1" y2="1">
             <stop offset="0" stop-color="#fff6dc" />
-            <stop offset="0.45" stop-color="#f0c97a" />
+            <stop offset="0.5" stop-color="#f0c97a" />
             <stop offset="1" stop-color="#a97425" />
           </linearGradient>
-          <linearGradient id="sheepHornDark" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stop-color="#8c3a1c" />
-            <stop offset="1" stop-color="#4c130d" />
-          </linearGradient>
-          <linearGradient id="sheepWool" x1="0.15" y1="0" x2="0.85" y2="1">
-            <stop offset="0" stop-color="#fffdf6" />
-            <stop offset="0.55" stop-color="#f7ead0" />
-            <stop offset="1" stop-color="#dcc298" />
-          </linearGradient>
-          <linearGradient id="sheepFace" x1="0.2" y1="0" x2="0.8" y2="1">
-            <stop offset="0" stop-color="#fffaf0" />
-            <stop offset="0.62" stop-color="#f3dfba" />
-            <stop offset="1" stop-color="#d8b47e" />
-          </linearGradient>
-          <radialGradient id="sheepBell" cx="0.35" cy="0.3" r="0.8">
-            <stop offset="0" stop-color="#fff4d2" />
-            <stop offset="0.55" stop-color="#eec474" />
-            <stop offset="1" stop-color="#a77226" />
-          </radialGradient>
         </defs>
 
-        <!-- 双盘角：深绛底衬 + 鎏金描线 -->
-        <g class="sheep-horns">
-          <path
-            class="horn-dark"
-            d="M14.6 10.4 C12.4 5.2 6.2 4.6 4.2 9.1 C2.6 12.8 5.0 16.7 8.8 16.5 C11.4 16.3 12.9 14.4 12.2 12.6 M21.4 10.4 C23.6 5.2 29.8 4.6 31.8 9.1 C33.4 12.8 31.0 16.7 27.2 16.5 C24.6 16.3 23.1 14.4 23.8 12.6"
-          />
-          <path
-            class="horn-gold"
-            d="M14.6 10.4 C12.4 5.2 6.2 4.6 4.2 9.1 C2.6 12.8 5.0 16.7 8.8 16.5 C11.4 16.3 12.9 14.4 12.2 12.6 M21.4 10.4 C23.6 5.2 29.8 4.6 31.8 9.1 C33.4 12.8 31.0 16.7 27.2 16.5 C24.6 16.3 23.1 14.4 23.8 12.6"
-          />
-        </g>
-
-        <!-- 玉白羊毛云冠 -->
-        <g class="sheep-wool">
-          <circle cx="18" cy="9.3" r="4.3" />
-          <circle cx="13.6" cy="11.9" r="3.3" />
-          <circle cx="22.4" cy="11.9" r="3.3" />
-          <ellipse cx="18" cy="13.2" rx="6.2" ry="3.3" />
-        </g>
-
-        <!-- 羊面：温润象牙渐变，鼻尖朝下 -->
+        <!-- 尾部鎏金羊角纹：深绛底衬 + 金色卷角 -->
         <path
-          class="sheep-face"
-          d="M13.3 13.2 C13.5 17.5 15.5 21.9 18 25.4 C20.5 21.9 22.5 17.5 22.7 13.2 C20.7 12.2 15.3 12.2 13.3 13.2 Z"
+          class="horn-dark"
+          d="M15.8 27.2 C19.6 28.8 23.4 27.1 24.2 23.8 C24.8 21.1 22.7 18.9 20.2 19.6 C18.5 20.1 18.0 21.9 19.1 22.9 C20.0 23.7 21.3 23.2 21.4 22.2"
         />
-        <path class="face-shine" d="M15.7 15.2 C15.9 18.1 16.8 20.6 18 22.8" />
+        <path
+          class="horn-gold"
+          d="M15.8 27.2 C19.6 28.8 23.4 27.1 24.2 23.8 C24.8 21.1 22.7 18.9 20.2 19.6 C18.5 20.1 18.0 21.9 19.1 22.9 C20.0 23.7 21.3 23.2 21.4 22.2"
+        />
 
-        <!-- 朱砂额印 + 墨玉眼 + 赤金鼻 -->
-        <circle class="sheep-mark" cx="18" cy="13.9" r="1.05" />
-        <circle class="sheep-eye" cx="15.55" cy="17.3" r="0.92" />
-        <circle class="sheep-eye" cx="20.45" cy="17.3" r="0.92" />
-        <circle class="eye-glint" cx="15.85" cy="17" r="0.28" />
-        <circle class="eye-glint" cx="20.75" cy="17" r="0.28" />
-        <path class="sheep-nose" d="M16.85 21.5 Q18 20.8 19.15 21.5 Q18.4 22.8 18 23 Q17.6 22.8 16.85 21.5 Z" />
-
-        <!-- 赤绳金铃：一点新岁年味 -->
-        <path class="sheep-collar" d="M14.4 25.5 C16.2 27.2 19.8 27.2 21.6 25.5" />
-        <circle class="sheep-bell" cx="18" cy="29.6" r="2.1" />
-        <path class="bell-slit" d="M18 28.3 V30.3" />
+        <!-- 指针主体：尖端清晰，玉白到鎏金渐变 -->
+        <path class="ptr-body" d="M2.4 2 L2.4 23.2 L8.1 18 L12.2 27.2 L16.6 25.1 L12.5 16 L21.6 16 Z" />
+        <path class="ptr-shine" d="M4.9 6.4 V18.6 L7.7 16.1" />
+        <path class="ptr-gem" d="M8.2 11.4 L9.5 12.8 L8.2 14.2 L6.9 12.8 Z" />
       </svg>
     </div>
   </div>

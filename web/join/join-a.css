@@ -127,6 +127,43 @@ body[data-state="voted"] .vote-submit { margin-top: var(--gap-m); }
 .device-box .row { display: flex; gap: 10px; margin-top: 12px; }
 .device-box .row .mini-btn { flex: 1; }
 
+/* 本桌选中的宝箱架（员工端顶部） */
+.chest-shelf {
+  flex: 0 0 auto; margin: 2px 0 0; padding: 9px 12px 8px;
+  border: 1px solid var(--line-soft);
+  background:
+    radial-gradient(240px 70px at 12% 0%, rgba(240, 214, 166, 0.12), transparent 72%),
+    linear-gradient(180deg, rgba(255, 228, 184, 0.055), rgba(0, 0, 0, 0.14));
+}
+.cs-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.cs-title {
+  font-family: var(--serif); font-size: var(--fs-small); letter-spacing: 0.16em;
+  color: var(--gold-hi); white-space: nowrap;
+}
+.cs-sub { font-size: 10px; letter-spacing: 0.06em; color: var(--muted); white-space: nowrap; }
+.cs-sub b { font-family: var(--serif); font-size: 1.25em; color: var(--gold-hi); font-weight: 600; }
+.cs-row {
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px;
+  align-items: end; margin-top: 5px; min-height: 42px;
+}
+.cs-item { display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0; }
+.cs-item img {
+  width: 100%; max-width: 25px; height: auto; display: block; object-fit: contain;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.5));
+}
+.cs-item.locked img { max-width: 29px; filter: drop-shadow(0 0 7px rgba(240, 214, 166, 0.5)) drop-shadow(0 3px 6px rgba(0, 0, 0, 0.5)); }
+.cs-item.opened img { opacity: 0.96; }
+.cs-no { font-family: var(--serif); font-size: 9px; line-height: 1.1; color: var(--ivory-2); letter-spacing: 0; white-space: nowrap; }
+.cs-item.locked .cs-no { color: var(--gold-hi); font-weight: 600; }
+.cs-tag { font-size: 7.5px; line-height: 1.1; color: var(--gold); letter-spacing: 0.02em; white-space: nowrap; }
+.cs-item.opened .cs-tag { color: var(--muted); }
+.cs-last, .cs-empty {
+  margin: 6px 0 0; font-size: 10px; line-height: 1.35; color: var(--muted); letter-spacing: 0.04em;
+}
+.cs-last { display: flex; align-items: center; gap: 6px; }
+.cs-last i { width: 3px; height: 3px; background: var(--gold); transform: rotate(45deg); flex: none; }
+.cs-last b { font-family: var(--serif); color: var(--gold-hi); font-weight: 600; font-size: 1.12em; }
+
 /* 小屏（320×568 等） */
 @media (max-height: 620px) {
   .status-copy { margin-top: var(--gap-s); line-height: 1.45; }
@@ -134,6 +171,12 @@ body[data-state="voted"] .vote-submit { margin-top: var(--gap-m); }
   .steps { margin-top: var(--gap-s); }
   .vote-submit { margin-top: var(--gap-s); }
   .amts { padding-top: var(--gap-m); }
+  .chest-shelf { padding: 6px 10px 6px; }
+  .cs-row { min-height: 34px; margin-top: 3px; }
+  .cs-item img { max-width: 21px; }
+  .cs-item.locked img { max-width: 24px; }
+  .cs-tag { display: none; }
+  .cs-last, .cs-empty { margin-top: 4px; }
 }
 /* v1.3.1：320 宽时页脚只留水印与本机识别码，避免文字挤压 */
 @media (max-width: 340px) {

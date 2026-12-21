@@ -179,7 +179,7 @@ watch(
             class="hint"
             style="font-size: 14px; color: var(--ink-3); line-height: 1.7; margin-top: 12px"
           >
-            {{ settled ? '本桌已结算，不再接受报价与开箱。' : called ? '银行家已叫停开箱，正在填写报价，请全场稍候。' : opened < firstNeed ? `开满前 ${firstNeed} 箱后银行家可叫停报价（还差 ${firstNeed - opened} 箱），开箱可继续进行。` : `前 ${firstNeed} 箱已开满，银行家可随时叫停报价，开箱可继续进行（本桌还剩 ${Math.max(0, (session.config.offerLimit ?? 3) - (t.offerSeq ?? 0))} 次报价机会）。` }}
+            {{ settled ? '本桌已结算，不再接受报价与开箱。' : called ? '银行家已叫停开箱，正在填写报价，请全场稍候。' : opened < firstNeed ? `开满前 ${firstNeed} 箱后银行家可叫停报价（还差 ${firstNeed - opened} 箱），开箱可继续进行。` : `前 ${firstNeed} 箱已开满，银行家可随时叫停报价，开箱可继续进行（本轮还剩 ${Math.max(0, (session.config.offerLimit ?? 2) - (t.roundOfferCount ?? 0))} 次报价机会）。` }}
           </p>
         </div>
         <div class="rail-card" style="flex: 1">

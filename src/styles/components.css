@@ -42,32 +42,24 @@
   filter: drop-shadow(0 6px 12px rgba(0, 0, 0, .55)) drop-shadow(0 0 9px rgba(240, 201, 122, .32));
 }
 .screen-cursor.hidden { opacity: 0; }
-.screen-cursor svg { display: block; position: relative; transition: transform .16s cubic-bezier(.2, .8, .3, 1.25); transform-origin: 15px 21px; }
-.screen-cursor.hover svg { transform: scale(1.1) rotate(-2deg); }
+.screen-cursor svg { display: block; position: relative; transition: transform .15s cubic-bezier(.2, .8, .3, 1.25); transform-origin: 2px 2px; }
+.screen-cursor.hover svg { transform: scale(1.07); }
 
 .cur-aura {
-  position: absolute; left: -20px; top: -14px; width: 68px; height: 68px; border-radius: 50%;
+  position: absolute; left: -18px; top: -16px; width: 56px; height: 56px; border-radius: 50%;
   background:
-    radial-gradient(circle, rgba(255, 226, 164, .26) 0%, rgba(200, 44, 58, .15) 38%, rgba(200, 44, 58, 0) 68%);
-  filter: blur(1.5px); opacity: .82; pointer-events: none;
+    radial-gradient(circle, rgba(255, 226, 164, .24) 0%, rgba(200, 44, 58, .13) 38%, rgba(200, 44, 58, 0) 68%);
+  filter: blur(1.5px); opacity: .78; pointer-events: none;
   transition: opacity .18s, transform .18s;
 }
-.screen-cursor.hover .cur-aura { opacity: 1; transform: scale(1.14); }
+.screen-cursor.hover .cur-aura { opacity: 1; transform: scale(1.1); }
 
-/* 羊首：鎏金角、玉白毛、象牙面、朱砂印 */
-.cur-sheep .horn-dark { fill: none; stroke: url(#sheepHornDark); stroke-width: 3.6; stroke-linecap: round; stroke-linejoin: round; }
-.cur-sheep .horn-gold { fill: none; stroke: url(#sheepHorn); stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; }
-.cur-sheep .sheep-wool circle,
-.cur-sheep .sheep-wool ellipse { fill: url(#sheepWool); stroke: #b98d4c; stroke-width: .35; }
-.cur-sheep .sheep-face { fill: url(#sheepFace); stroke: #b98d4c; stroke-width: .55; }
-.cur-sheep .face-shine { fill: none; stroke: #fffdf7; stroke-width: .8; stroke-linecap: round; opacity: .72; }
-.cur-sheep .sheep-mark { fill: #d53745; stroke: #ffe9bd; stroke-width: .35; }
-.cur-sheep .sheep-eye { fill: #3a0a10; }
-.cur-sheep .eye-glint { fill: #fff8e8; }
-.cur-sheep .sheep-nose { fill: #c92b3a; }
-.cur-sheep .sheep-collar { fill: none; stroke: #b92333; stroke-width: 1.35; stroke-linecap: round; }
-.cur-sheep .sheep-bell { fill: url(#sheepBell); stroke: #8a5a1c; stroke-width: .45; }
-.cur-sheep .bell-slit { fill: none; stroke: #7d4a12; stroke-width: .55; stroke-linecap: round; }
+/* 祥瑞指针：玉白鎏金箭身、深绛描边、尾部鎏金羊角 */
+.cur-pointer .ptr-body { fill: url(#ptrBody); stroke: url(#ptrEdge); stroke-width: 1.35; stroke-linejoin: round; }
+.cur-pointer .ptr-shine { fill: none; stroke: #fffdf7; stroke-width: .8; stroke-linecap: round; opacity: .72; }
+.cur-pointer .ptr-gem { fill: #d53745; stroke: #ffe9bd; stroke-width: .35; }
+.cur-pointer .horn-dark { fill: none; stroke: #4d0711; stroke-width: 2.9; stroke-linecap: round; stroke-linejoin: round; }
+.cur-pointer .horn-gold { fill: none; stroke: url(#ptrHorn); stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
 
 /* 星屑拖尾：外圈定位，内层做位移/缩放/旋转，避免与 inline transform 冲突 */
 .cur-trail { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }

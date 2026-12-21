@@ -28,6 +28,7 @@ function makeRound(no: number, targetCount: number): RoundState {
   return {
     no,
     offer: null,
+    offerCount: 0,
     offerVersion: null,
     offerRevisions: 0,
     offerHistory: [],
@@ -120,9 +121,11 @@ export function pendingOffer(table: TableState): RoundState | null {
   return r
 }
 
-/** 本桌报价剩余次数 */
+/** 本轮报价剩余次数（每轮最多 offerLimit 次，默认 2 次；新轮次重新计数） */
 export function offerLeft(table: TableState, config: SessionConfig): number {
-  return Math.max(0, (config.offerLimit ?? 3) - (table.offerSeq ?? 0))
+  const r = currentRound(table)
+  const used = r?.offerCount ?? r?.offerHistory?.length ?? 0
+  return Math.max(0, (config.offerLimit ?? 2) - used)
 }
 
 /** 已开箱数（不含初始箱） */
@@ -339,6 +342,8 @@ export function applyEvent(state: SessionState, event: GameEvent): void {
       const r = currentRound(table)
       const pending = r.offer != null && r.offerVersion != null && r.status === 'open'
       const asRevision = !!event.asRevision
+      const roundOfferUsed = r.offerCount ?? r.offerHistory?.length ?? 0
+      if (roundOfferUsed >= (config.offerLimit ?? 2)) return
       if (pending) {
         if (!asRevision) return
         if ((config.maxRevisionsPerOffer ?? 1) <= 0) return
@@ -346,7 +351,6 @@ export function applyEvent(state: SessionState, event: GameEvent): void {
         if (event.offerVersion != null && Number(event.offerVersion) !== r.offerVersion) return
       } else {
         if (asRevision) return
-        if ((table.offerSeq ?? 0) >= (config.offerLimit ?? 3)) return
       }
       // 报价更新：旧票置 superseded 并清空，投票重新开启
       r.superseded ??= []
@@ -356,6 +360,7 @@ export function applyEvent(state: SessionState, event: GameEvent): void {
       r.ballots = {}
       r.votes = { deal: 0, noDeal: 0 }
       table.offerSeq = (table.offerSeq ?? 0) + 1
+      r.offerCount = roundOfferUsed + 1
       r.offer = event.offer
       r.offerVersion = table.offerSeq
       r.offerRevisions = pending ? (r.offerRevisions ?? 0) + 1 : 0

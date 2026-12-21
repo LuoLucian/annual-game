@@ -120,8 +120,8 @@ export class Director {
         if (!no) return null
         return { delay: 1650, events: [{ type: 'case_opened', tableNo, caseNo: no }] }
       }
-      // 报价与开箱解耦：本批开满后，只要报价次数未用完就先报价，否则进入下一批
-      if ((t.offerSeq ?? 0) < s.config.offerLimit && r.offer == null) {
+      // 报价与开箱解耦：只要本轮报价次数未用完就报价，否则进入下一轮开箱
+      if ((r.offerCount ?? 0) < (s.config.offerLimit ?? 2) && r.offer == null) {
         return {
           delay: 2200,
           events: [{ type: 'banker_offer_submitted', tableNo, offer: this.bankerOffer() }]

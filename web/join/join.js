@@ -348,17 +348,60 @@ function waitingView(reason, desc) {
     ${tiersCard()}`
 }
 
+function p2(n) {
+  return String(n ?? 0).padStart(2, '0')
+}
+
+/** 员工端顶部宝箱架：展示本桌选中的初始箱与已开出的宝箱（只展示已公开信息） */
+function chestShelf() {
+  const t = view?.table
+  if (!t || !t.initialNo) return ''
+  const opened = Array.isArray(t.openedCases) ? t.openedCases : []
+  const latest = opened[opened.length - 1]
+  return `
+    <section class="chest-shelf" aria-label="本桌选中的宝箱">
+      <div class="cs-head">
+        <span class="cs-title">本桌选中的宝箱</span>
+        <span class="cs-sub">已开 <b>${opened.length}</b> / ${t.openTotal ?? 11} 箱</span>
+      </div>
+      <div class="cs-row">
+        <div class="cs-item locked">
+          <img src="/join/assets/chest/chest-a-64.png" alt="初始箱" />
+          <span class="cs-no">#${p2(t.initialNo)}</span>
+          <span class="cs-tag">初始箱</span>
+        </div>
+        ${opened
+          .map(
+            (c) => `
+          <div class="cs-item opened">
+            <img src="/join/assets/chest/chest-a-open-320.png" alt="已开宝箱 #${p2(c.no)}" />
+            <span class="cs-no">#${p2(c.no)}</span>
+            <span class="cs-tag">已开</span>
+          </div>`
+          )
+          .join('')}
+      </div>
+      ${
+        opened.length
+          ? `<p class="cs-last"><i></i>最近开出 <b>#${p2(latest.no)}</b> · <b>${fmtYuan(latest.amount)}</b></p>`
+          : `<p class="cs-empty">初始箱已锁定，开出箱子后这里会亮出本桌选中的宝箱</p>`
+      }
+    </section>`
+}
+
 function openingView() {
   const t = view.table
   const done = t.openedCount ?? 0
   const total = t.openTotal ?? 11
+  const firstNeed = view.config?.openPerRound?.[0] ?? 3
   const steps = Array.from({ length: total }, (_, i) => `<i class="${i < done ? 'on' : i === done ? 'now' : ''}"></i>`).join('')
   return `
+    ${chestShelf()}
     <div class="spacer"></div>
     <section class="hero">
       <p class="eyebrow">正在开箱</p>
       <p class="offer"><span>${done}</span><span class="slash">/ ${total} 箱</span></p>
-      <p class="meta"><span>桌上还剩 <b>${t.remainingCount}</b> 个箱子</span><i></i><span>你们的箱子 <b>#${String(t.initialNo ?? 0).padStart(2, '0')}</b></span></p>
+      <p class="meta"><span>桌上还剩 <b>${t.remainingCount}</b> 个箱子</span><i></i><span>初始宝箱 <b>#${p2(t.initialNo)}</b></span></p>
     </section>
     <div class="spacer"></div>
     <section class="vote">
@@ -366,7 +409,7 @@ function openingView() {
         <span class="eyebrow">现场进度</span>
         <span class="badge">正在开箱</span>
       </div>
-      <p class="status-copy">上一箱开完就接着开下一箱；银行家随时可以叫停报价，叫停后这里会提示准备投票。</p>
+      <p class="status-copy">上一箱开完就接着开下一箱；开满前 <b>${firstNeed}</b> 箱后银行家可以叫停报价，叫停后这里会提示准备投票。</p>
       <div class="steps">${steps}</div>
     </section>
     <div class="spacer-s"></div>
@@ -379,6 +422,7 @@ function calledView() {
   const done = t.openedCount ?? 0
   const total = t.openTotal ?? 11
   return `
+    ${chestShelf()}
     <div class="spacer"></div>
     <section class="hero">
       <p class="eyebrow">银行家叫停</p>
@@ -408,6 +452,7 @@ function voteView() {
   const pickLabel = (c) => (c === 'deal' ? '接受这个价' : '不要，继续开')
   const base = t.voteBase ?? t.joined ?? 0
   return `
+    ${chestShelf()}
     <div class="spacer"></div>
     <section class="hero">
       <svg class="emblem" viewBox="0 0 40 40" fill="none" stroke="currentColor" aria-hidden="true">
@@ -416,7 +461,7 @@ function voteView() {
         <path d="M20 6v28M6 20h28" stroke-width=".8" opacity=".5"/>
         <path d="M20 13.5l6.5 6.5-6.5 6.5-6.5-6.5z" stroke-width="1"/>
       </svg>
-      <p class="eyebrow">银行家报价${t.offerVersion ? ` · 第 ${t.offerVersion} 次` : ''}</p>
+      <p class="eyebrow">银行家报价${t.roundOfferCount ? ` · 本轮第 ${t.roundOfferCount} 次` : ''}</p>
       <p class="offer"><span class="cur">¥</span><span>${fmtYuan(t.offer ?? 0)}</span></p>
       <p class="meta"><span>剩余 <b>${t.remainingCount}</b> 箱</span><i></i><span>本桌 <b>${base}</b> 人</span></p>
     </section>
@@ -438,7 +483,7 @@ function voteView() {
         <div class="bar"><i style="width:${dp}%"></i></div>
         <span class="tally-t">已投 ${total} / ${base}</span>
       </div>
-      <p class="note">${locked ? '已确认，这次报价内不能再改。' : canVote ? '选择可以自由切换，点「提交」立即生效并锁定。' : '桌代表已经定了，这次报价不能再改。'}</p>
+      <p class="note">${locked ? '已确认，这次报价内不能再改。' : canVote ? '选好后点「提交」立即锁定，这次报价内不能再改。' : '桌代表已经定了，这次报价不能再改。'}</p>
       <p class="result">DEAL <b>${t.votes.deal}</b> 票 · NO DEAL <b>${t.votes.noDeal}</b> 票</p>
       <button class="submit vote-submit" data-submit ${canVote && !pending && pick && !locked ? '' : 'disabled'}>
         ${locked ? '已确认，不能修改' : pick ? `提交：${pickLabel(pick)}` : '先选一个再提交'}

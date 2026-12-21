@@ -37,7 +37,7 @@ export interface SessionConfig {
   leaderPoolCap: number | null
   /** 累计开满多少个箱子后，可随时提前开本桌初始箱结束，默认 5 */
   earlyOpenAfter: number
-  /** 每桌报价次数上限：默认 3（紧凑 2、极简 1） */
+  /** 每轮开箱的报价次数上限：默认 2（极简 1） */
   offerLimit: number
   /** 每次报价可改价次数上限：默认 1，可配 0–3；0 表示隐藏改价入口 */
   maxRevisionsPerOffer: number
@@ -93,7 +93,9 @@ export interface RoundState {
   no: number
   /** 本轮银行家报价（整数分），null 表示尚未报价 */
   offer: number | null
-  /** 本批报价的全局版本号（每桌从 1 递增），大屏显示「第 N 次报价」 */
+  /** 本轮已提交报价次数（含改价），用于每轮报价上限；新轮次归零 */
+  offerCount?: number
+  /** 本批报价的全局版本号（每桌从 1 递增），用于版本校验 */
   offerVersion: number | null
   /** 本批报价已改价次数 */
   offerRevisions: number
@@ -191,8 +193,10 @@ export interface TableState {
   aiStartedAt: number | null
   /** 本次 AI 结论绑定的报价版本 */
   aiOfferVersion?: number | null
-  /** 本桌累计报价次数（含改价） */
+  /** 本桌累计报价版本号（全局，含改价） */
   offerSeq?: number
+  /** 本轮已报价次数（每轮最多 offerLimit 次，默认 2 次） */
+  roundOfferCount?: number
   /** 已扫码去重人数，作为投票分母 */
   voteBase?: number
   /** 服务端下发的已登记人数（与 voteBase 同源，旧包兼容） */
