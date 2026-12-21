@@ -243,7 +243,13 @@ export function scaleBudgetAmounts(baseDefs, topCents) {
   const baseMax = Math.max(1, ...baseDefs.map((d) => d.amount))
   const topYuan = Math.max(1, Math.round(topCents / 100))
   return baseDefs.map((d) => {
-    const yuan = Math.max(1, Math.round((d.amount / baseMax) * topYuan))
+    const raw = (d.amount / baseMax) * topYuan
+    // 按金额位数取整：十位数取整到 10，百位数取整到 100，千位数取整到 1000，以此类推；最低为 10，不能出现个位数
+    let unit = 10
+    if (raw >= 10000) unit = 10000
+    else if (raw >= 1000) unit = 1000
+    else if (raw >= 100) unit = 100
+    const yuan = Math.max(10, Math.round(raw / unit) * unit)
     return { amount: yuan * 100, tier: d.tier }
   })
 }

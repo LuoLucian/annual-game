@@ -73,6 +73,15 @@ watch(
   () => session.page,
   (next, prev) => {
     if (!prev || next === prev) return
+    // 预算模式进入选箱页时先展示本桌金额抽取提示，避免与阶段横栏提示重叠
+    if (next === 'select' && session.config.amountMode === 'budget') {
+      const t = session.tables.find((x) => x.no === session.currentTableNo) ?? session.tables[0]
+      if (t && !t.amountsDrawn) {
+        if (curtainTimer) clearTimeout(curtainTimer)
+        curtain.value = { ...curtain.value, show: false }
+        return
+      }
+    }
     const meta = PAGE_TRANSITION[next] ?? { cn: PAGE_LABEL[next] ?? '', en: '' }
     if (curtainTimer) clearTimeout(curtainTimer)
     curtain.value = { show: true, key: curtain.value.key + 1, cn: meta.cn, en: meta.en }
