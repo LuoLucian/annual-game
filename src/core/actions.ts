@@ -17,11 +17,21 @@ export const screenControlOn = computed(
   () => screenActionsEnabled && !!session.screenControl?.enabled
 )
 
-export type ScreenActionKind = 'select' | 'open' | 'ai' | 'deal' | 'no_deal' | 'return_opening'
+export type ScreenActionKind =
+  | 'select'
+  | 'open'
+  | 'ai'
+  | 'deal'
+  | 'no_deal'
+  | 'return_opening'
+  | 'start_table'
+  | 'open_initial'
+  | 'standby'
 
 export interface ScreenRequest {
   kind: ScreenActionKind
   caseNo?: number
+  tableNo?: number
 }
 
 /** 待确认的动作：null 表示没有弹层 */
@@ -48,12 +58,15 @@ export function notifyScreen(msg: string) {
 }
 
 /** 第一次点击：登记待确认动作，由确认条做第二次点击 */
-export function requestScreenAction(kind: ScreenActionKind, payload: { caseNo?: number } = {}): boolean {
+export function requestScreenAction(
+  kind: ScreenActionKind,
+  payload: { caseNo?: number; tableNo?: number } = {}
+): boolean {
   if (!screenControlOn.value) {
     notifyScreen('大屏操作模式未开启，请让后台打开或使用后台按钮')
     return false
   }
-  confirmRequest.value = { kind, caseNo: payload.caseNo }
+  confirmRequest.value = { kind, caseNo: payload.caseNo, tableNo: payload.tableNo }
   return true
 }
 
@@ -66,7 +79,10 @@ export function confirmScreenAction() {
   const req = confirmRequest.value
   if (!req) return
   confirmRequest.value = null
-  void screenAction(req.kind, req.caseNo == null ? {} : { caseNo: req.caseNo })
+  const payload: { caseNo?: number; tableNo?: number } = {}
+  if (req.caseNo != null) payload.caseNo = req.caseNo
+  if (req.tableNo != null) payload.tableNo = req.tableNo
+  void screenAction(req.kind, payload)
 }
 
 function actionUrl(): string | null {
@@ -82,12 +98,12 @@ function actionUrl(): string | null {
 
 export async function screenAction(
   action: ScreenActionKind,
-  payload: { caseNo?: number } = {}
+  payload: { caseNo?: number; tableNo?: number } = {}
 ) {
   if (!screenActionsEnabled) return
   const url = actionUrl()
   if (!url) return
-  const key = `${action}:${payload.caseNo ?? ''}`
+  const key = `${action}:${payload.tableNo ?? session.currentTableNo}:${payload.caseNo ?? ''}`
   // 同一动作的同一目标在请求未回前忽略重复点击
   if (inflight.has(key)) return
   if (key === lastKey && Date.now() - lastAt < 500) return

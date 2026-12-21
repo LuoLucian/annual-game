@@ -676,6 +676,65 @@
 .next-hint .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--gold-300); box-shadow: 0 0 10px var(--gold-300); }
 .next-hint b { color: var(--gold-200); }
 
+/* 大屏流程按钮：开始游戏 / 开始下一桌 / 返回待机 / 开启自己的箱子 */
+.standby-cta { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; margin-top: 22px; }
+.standby-start-btn, .btn-start-next, .early-open-btn {
+  appearance: none; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 12px;
+  border-radius: 999px; padding: 15px 34px;
+  font-family: var(--f-serif); font-size: 24px; font-weight: 700; letter-spacing: 5px;
+  color: #2a1304; border: 1px solid rgba(255, 231, 184, .92);
+  background: linear-gradient(150deg, #fff7e3 0%, #f4cf88 48%, #cc943e 100%);
+  box-shadow: 0 12px 34px rgba(240, 201, 122, .34), inset 0 1px 0 rgba(255, 255, 255, .62);
+  transition: transform .12s, filter .2s, opacity .2s;
+}
+.standby-start-btn small, .btn-start-next small, .early-open-btn small {
+  font-family: var(--f-sans); font-size: 13px; font-weight: 600; letter-spacing: 1px; opacity: .72;
+}
+.standby-start-btn .play, .btn-start-next .play { font-size: 18px; letter-spacing: 0; }
+.standby-start-btn:hover:not(:disabled), .btn-start-next:hover:not(:disabled), .early-open-btn:hover:not(:disabled) { filter: brightness(1.06); }
+.standby-start-btn:active:not(:disabled), .btn-start-next:active:not(:disabled), .early-open-btn:active:not(:disabled) { transform: translateY(1px); }
+.standby-start-btn:disabled, .btn-start-next:disabled, .early-open-btn:disabled, .btn-back-standby:disabled, .table-start-btn:disabled { opacity: .5; cursor: not-allowed; }
+.standby-cta-note { font-size: 18px; letter-spacing: 2px; color: var(--ink-2); }
+.standby-cta-hint { font-size: 13px; letter-spacing: 1px; color: var(--ink-4); }
+
+.table-start-btn {
+  appearance: none; cursor: pointer; align-self: flex-start;
+  padding: 6px 14px; border-radius: 999px;
+  border: 1px solid rgba(240, 201, 122, .55);
+  background: linear-gradient(150deg, rgba(255, 247, 227, .96), rgba(240, 201, 122, .9) 55%, rgba(204, 148, 62, .92));
+  color: #2a1304; font-family: var(--f-serif); font-size: 15px; font-weight: 700; letter-spacing: 2px;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, .28), inset 0 1px 0 rgba(255, 255, 255, .55);
+  transition: transform .12s, filter .2s;
+}
+.table-start-btn:hover:not(:disabled) { filter: brightness(1.06); }
+.table-start-btn:active:not(:disabled) { transform: translateY(1px); }
+
+.settle-actions { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.settle-actions .btn-start-next { font-size: 21px; padding: 12px 28px; letter-spacing: 4px; }
+.btn-back-standby {
+  appearance: none; cursor: pointer; border-radius: 999px; padding: 12px 24px;
+  font-family: var(--f-serif); font-size: 17px; font-weight: 600; letter-spacing: 2px;
+  color: var(--gold-200); border: 1px solid rgba(240, 201, 122, .42);
+  background: rgba(240, 201, 122, .07);
+  transition: border-color .2s, background .2s;
+}
+.btn-back-standby:hover:not(:disabled) { border-color: rgba(240, 201, 122, .8); background: rgba(240, 201, 122, .14); }
+.settle-actions-hint { font-size: 13px; letter-spacing: 1px; color: var(--ink-4); margin-left: auto; }
+
+.early-open-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 18px;
+  padding: 12px 20px; border-radius: 12px;
+  border: 1px solid rgba(240, 201, 122, .5);
+  background:
+    radial-gradient(420px 110px at 12% 50%, rgba(240, 201, 122, .2), transparent 72%),
+    linear-gradient(100deg, rgba(140, 22, 34, .46), rgba(40, 10, 12, .62));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .25), inset 0 1px 0 rgba(255, 255, 255, .08);
+}
+.early-open-bar .eob-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.early-open-bar .eob-text b { font-family: var(--f-serif); font-size: 20px; letter-spacing: 2px; color: var(--gold-100); }
+.early-open-bar .eob-text span { font-size: 13px; letter-spacing: 1px; color: var(--ink-3); }
+.early-open-btn { flex: none; font-size: 20px; padding: 12px 26px; letter-spacing: 3px; }
+
 /* ---------- 16. 总榜页 ---------- */
 .board-layout { flex: 1; display: grid; grid-template-columns: 1fr 386px; gap: 26px; min-height: 0; }
 .board-table { display: flex; flex-direction: column; min-height: 0; }

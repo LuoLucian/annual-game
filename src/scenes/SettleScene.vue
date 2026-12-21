@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
 import { session, table } from '../store'
+import { screenAction, screenBusy } from '../core/actions'
 import { fmtAmount, fmtSignedMoney, pad2 } from '../core/money'
 import { audio } from '../core/audio'
 
@@ -16,6 +17,18 @@ const forfeitedDelta = computed(() => st.value?.forfeitedDelta ?? 0)
 const diff = computed(() => st.value?.employeeDiff ?? 0)
 const poolDelta = computed(() => st.value?.poolDelta ?? 0)
 const nextTable = computed(() => session.tables.find((x) => x.no === t.value.no + 1))
+/** 下一桌待开始的员工桌：本桌结算后一键开启 */
+const nextWaiting = computed(
+  () => session.tables.find((x) => x.no !== t.value.no && x.stage === 'waiting') ?? null
+)
+function startNextTable() {
+  if (!nextWaiting.value || screenBusy.value) return
+  void screenAction('start_table', { tableNo: nextWaiting.value.no })
+}
+function backStandby() {
+  if (screenBusy.value) return
+  void screenAction('standby')
+}
 const prizeTotal = computed(() =>
   session.tables.reduce((sum, x) => sum + (x.settle?.employeePrize ?? 0), 0)
 )
@@ -147,6 +160,29 @@ onMounted(() => audio.play('settle'))
         </template>
         <template v-else>最后一桌已完成 · 即将进入全场总榜</template>
         ｜ 全场累计员工奖金 <b>¥{{ fmtAmount(prizeTotal) }}</b>
+      </div>
+
+      <div class="settle-actions">
+        <button
+          v-if="nextWaiting"
+          class="btn-start-next"
+          type="button"
+          data-screen-hit="1"
+          :disabled="screenBusy"
+          @click="startNextTable"
+        >
+          <span class="play">▶</span> 开始下一桌 <small>员工 {{ nextWaiting.no }} 桌</small>
+        </button>
+        <button
+          class="btn-back-standby"
+          type="button"
+          data-screen-hit="1"
+          :disabled="screenBusy"
+          @click="backStandby"
+        >
+          返回待机页选桌
+        </button>
+        <span class="settle-actions-hint">本桌数据已保存，可继续开启下一桌</span>
       </div>
     </div>
   </section>

@@ -59,6 +59,12 @@ let dbgTimer: ReturnType<typeof setInterval> | null = null
 /** 版本检测：启动时与每 60 秒比对 /api/version，发现新构建在角落提示刷新 */
 const newVersion = ref(false)
 let versionTimer: ReturnType<typeof setInterval> | null = null
+/** Render 免费实例 15 分钟无请求会休眠重启；大屏保持打开时定时心跳，确保整场数据不因休眠丢失 */
+let keepAliveTimer: ReturnType<typeof setInterval> | null = null
+function keepAlive() {
+  if (typeof location === 'undefined' || location.protocol === 'file:') return
+  fetch(`/api/health?keepalive=${Date.now()}`, { cache: 'no-store' }).catch(() => {})
+}
 
 async function checkVersion() {
   if (typeof location === 'undefined' || location.protocol === 'file:') return
@@ -152,6 +158,8 @@ onMounted(() => {
   initScreen()
   void checkVersion()
   versionTimer = setInterval(() => void checkVersion(), 60_000)
+  keepAlive()
+  keepAliveTimer = setInterval(keepAlive, 240_000)
   if (debugOn) dbgTimer = setInterval(updateDebug, 700)
 })
 
@@ -163,6 +171,7 @@ onUnmounted(() => {
   document.removeEventListener('visibilitychange', checkVersion)
   window.removeEventListener('keydown', onKey)
   if (versionTimer) clearInterval(versionTimer)
+  if (keepAliveTimer) clearInterval(keepAliveTimer)
   if (debugOn && dbgTimer) clearInterval(dbgTimer)
 })
 

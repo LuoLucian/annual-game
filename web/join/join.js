@@ -305,15 +305,24 @@ async function vote(choice) {
 function tiersCard() {
   const tiers = (view?.table?.tiers ?? []).slice().sort((a, b) => a.amount - b.amount)
   if (!tiers.length) return ''
-  const left = tiers.filter((t) => !t.out).length
+  const alive = tiers.filter((t) => !t.out)
+  const leftSum = alive.reduce((sum, t) => sum + t.amount, 0)
   return `
     <section class="amts">
-      <div class="sec-head">
-        <span class="eyebrow">剩余金额</span>
-        <span class="count">${left} / ${tiers.length} 档未开</span>
+      <div class="sec-head amts-head">
+        <div class="amts-title">
+          <span class="eyebrow">剩余金额</span>
+          <span class="amts-sub">${alive.length} / ${tiers.length} 档未开出</span>
+        </div>
+        <div class="amts-sum"><span>剩余合计</span><b>¥${fmtYuan(leftSum)}</b></div>
       </div>
       <div class="grid">
-        ${tiers.map((t) => `<div class="cell ${t.out ? 'off' : ''}">${fmtYuan(t.amount)}</div>`).join('')}
+        ${tiers
+          .map((t) => {
+            const cls = t.out ? 'off' : `live${t.amount >= 300000 ? ' top' : t.amount >= 120000 ? ' high' : ''}`
+            return `<div class="cell ${cls}">${fmtYuan(t.amount)}</div>`
+          })
+          .join('')}
       </div>
     </section>`
 }
@@ -352,40 +361,20 @@ function p2(n) {
   return String(n ?? 0).padStart(2, '0')
 }
 
-/** 员工端顶部宝箱架：展示本桌选中的初始箱与已开出的宝箱（只展示已公开信息） */
+/** 员工端顶部：只展示本桌选中的初始箱 */
 function chestShelf() {
   const t = view?.table
   if (!t || !t.initialNo) return ''
-  const opened = Array.isArray(t.openedCases) ? t.openedCases : []
-  const latest = opened[opened.length - 1]
   return `
-    <section class="chest-shelf" aria-label="本桌选中的宝箱">
-      <div class="cs-head">
-        <span class="cs-title">本桌选中的宝箱</span>
-        <span class="cs-sub">已开 <b>${opened.length}</b> / ${t.openTotal ?? 11} 箱</span>
-      </div>
-      <div class="cs-row">
-        <div class="cs-item locked">
-          <img src="/join/assets/chest/chest-a-64.png" alt="初始箱" />
+    <section class="chest-shelf initial-only" aria-label="本桌初始箱">
+      <div class="cs-initial">
+        <img class="cs-chest" src="/join/assets/chest/chest-a-64.png" alt="初始箱" />
+        <div class="cs-info">
+          <span class="cs-label">本桌初始箱</span>
           <span class="cs-no">#${p2(t.initialNo)}</span>
-          <span class="cs-tag">初始箱</span>
         </div>
-        ${opened
-          .map(
-            (c) => `
-          <div class="cs-item opened">
-            <img src="/join/assets/chest/chest-a-open-320.png" alt="已开宝箱 #${p2(c.no)}" />
-            <span class="cs-no">#${p2(c.no)}</span>
-            <span class="cs-tag">已开</span>
-          </div>`
-          )
-          .join('')}
+        <span class="cs-lock">金额保密 · 结算揭晓</span>
       </div>
-      ${
-        opened.length
-          ? `<p class="cs-last"><i></i>最近开出 <b>#${p2(latest.no)}</b> · <b>${fmtYuan(latest.amount)}</b></p>`
-          : `<p class="cs-empty">初始箱已锁定，开出箱子后这里会亮出本桌选中的宝箱</p>`
-      }
     </section>`
 }
 

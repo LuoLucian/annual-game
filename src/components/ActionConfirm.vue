@@ -35,6 +35,15 @@ const copy = computed(() => {
       ok: '确认开箱'
     }
   }
+  if (r.kind === 'open_initial') {
+    return {
+      tag: '开 启 自 己 的 箱 子',
+      title: `开启初始箱 #${pad2(t.value?.initialNo ?? 0)} 并结束本桌？`,
+      desc: `将公开初始箱金额，按箱内金额直接结算员工奖金，员工 ${t.value?.no ?? '—'} 桌随即结束。`,
+      warn: '确认后本桌立即进入结算，不能继续开箱；如有待决报价会作废并按规则处理。',
+      ok: '确认开启并结算'
+    }
+  }
   if (r.kind === 'deal' || r.kind === 'no_deal') {
     const offerVal = lastOffer(t.value) ?? 0
     const isDeal = r.kind === 'deal'

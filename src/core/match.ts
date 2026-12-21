@@ -475,7 +475,7 @@ export function applyEvent(state: SessionState, event: GameEvent): void {
     }
     case 'initial_case_opened': {
       // 与服务端一致：累计开满阈值（默认 5 箱）后随时可提前开箱；offered 阶段视为放弃报价
-      if (table.stage !== 'opening' && table.stage !== 'offered') break
+      if (table.stage !== 'opening' && table.stage !== 'offered' && table.stage !== 'called') break
       const need = config.earlyOpenAfter ?? 5
       const openedCount = table.cases.filter((c) => c.status === 'opened').length
       if (openedCount < need) break

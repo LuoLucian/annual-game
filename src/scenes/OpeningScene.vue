@@ -4,7 +4,7 @@ import { session } from '../store'
 import { fmtAmount, pad2 } from '../core/money'
 import { firstOfferNeed, remainingCases } from '../core/match'
 import { earlyOpenReady, openedCount } from '../core/tiers'
-import { requestScreenAction, screenControlOn } from '../core/actions'
+import { requestScreenAction, screenBusy, screenControlOn } from '../core/actions'
 import CaseBox from '../components/CaseBox.vue'
 import { audio } from '../core/audio'
 import chestClosedSrc from '../assets/chest/chest-a.svg'
@@ -80,6 +80,13 @@ function openCase(c: { no: number; status: string }) {
   requestScreenAction('open', { caseNo: c.no })
 }
 
+/** 累计开满 earlyOpenAfter（默认 5）箱后，可开启自己的初始箱并直接结算结束本桌 */
+const canOpenInitial = computed(() => canEarly.value && !settled.value)
+function openInitial() {
+  if (!canOpenInitial.value || screenBusy.value) return
+  requestScreenAction('open_initial')
+}
+
 // 新开箱：只对这一只做过渡，禁止并发
 const known = ref(t.value.cases.filter((c) => c.status === 'opened').map((c) => c.no))
 watch(
@@ -129,6 +136,23 @@ watch(
             <b>{{ settled ? '本桌已结算' : '不参与本轮开箱' }}</b>
             {{ settled ? '初始箱金额已公开' : '无论成交还是继续开箱，结算时公开' }}
           </div>
+        </div>
+
+        <div v-if="canOpenInitial" class="early-open-bar">
+          <div class="eob-text">
+            <b>已开满 {{ need }} 箱 · 可开启自己的箱子</b>
+            <span>开启初始箱 #{{ pad2(t.initialNo ?? 0) }} 并按箱内金额结算，立即结束本桌</span>
+          </div>
+          <button
+            class="early-open-btn"
+            type="button"
+            data-screen-hit="1"
+            :disabled="screenBusy"
+            @click="openInitial"
+          >
+            开启自己的箱子
+            <small>结束本桌</small>
+          </button>
         </div>
 
         <div class="open-grid">

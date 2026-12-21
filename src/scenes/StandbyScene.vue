@@ -1,14 +1,28 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { session } from '../store'
+import { screenAction, screenBusy, screenControlOn } from '../core/actions'
 import { fmtAmount, fmtSignedMoney, pad2 } from '../core/money'
 import { tablePoolLog } from '../core/view'
 import ytiLogo from '../assets/yti-logo-white.svg'
 
 const n = computed(() => session.tables.length)
-const cur = computed(
-  () => session.tables.find((t) => t.no === session.currentTableNo) ?? session.tables[0]
-)
+/** 大屏待机页主推桌：当前进行中的桌优先；current 已结算时自动推到下一桌待开始的桌 */
+const cur = computed(() => {
+  const current = session.tables.find((t) => t.no === session.currentTableNo)
+  if (current && current.stage !== 'settled') return current
+  return (
+    session.tables.find((t) => t.stage === 'waiting') ??
+    session.tables.find((t) => t.stage !== 'settled') ??
+    current ??
+    session.tables[0]
+  )
+})
+/** 开始某桌：直接大屏操作，无需等后台点开始 */
+function startTable(tableNo: number) {
+  if (screenBusy.value) return
+  void screenAction('start_table', { tableNo })
+}
 const cols = computed(() => (n.value <= 4 ? 2 : n.value <= 9 ? 3 : 4))
 const settled = computed(() => session.tables.filter((t) => t.stage === 'settled'))
 const totalPrize = computed(() =>
@@ -44,13 +58,35 @@ const poolHint = computed(() =>
           <div class="no">{{ pad2(cur.no) }}<small>桌</small></div>
           <div class="meta">
             <div class="line1">
-              员工 {{ cur.no }} 桌 · {{ cur.stage === 'waiting' ? '准备开始' : '挑战中' }}
+              员工 {{ cur.no }} 桌 · {{ cur.stage === 'waiting' ? '准备开始' : cur.stage === 'settled' ? '已完成' : '挑战中' }}
             </div>
             <div class="line2">
               <span class="tag-chip">12 箱已就绪</span>
-              <span class="tag-chip green">等待入场</span>
+              <span class="tag-chip green">{{ cur.stage === 'waiting' ? '等待开始' : cur.stage === 'settled' ? '全部完成' : '挑战中' }}</span>
             </div>
           </div>
+        </div>
+
+        <div class="standby-cta enter-up d4">
+          <button
+            v-if="cur.stage === 'waiting'"
+            class="standby-start-btn"
+            type="button"
+            data-screen-hit="1"
+            :disabled="screenBusy"
+            @click="startTable(cur.no)"
+          >
+            <span class="play">▶</span>
+            开始游戏
+            <small>员工 {{ cur.no }} 桌</small>
+          </button>
+          <div v-else-if="cur.stage === 'settled'" class="standby-cta-note">
+            本桌已结算 · 等待开启下一桌
+          </div>
+          <div v-else class="standby-cta-note">员工 {{ cur.no }} 桌挑战进行中</div>
+          <span class="standby-cta-hint">
+            {{ screenControlOn ? '也可在右侧点击任意桌「开始此桌」' : '点击即可开始；选箱/开箱等操作需在后台开启大屏操作模式' }}
+          </span>
         </div>
 
         <div class="hero-tip enter-up d4">
@@ -100,16 +136,36 @@ const poolHint = computed(() =>
                 <span class="tno"><b>{{ t.no }}</b>桌</span>
                 <span class="st now">{{ t.stage === 'waiting' ? '准备开始' : '挑战中' }}</span>
               </div>
-              <div class="prize dim">待挑战</div>
-              <div class="sub">12 箱 · 尚未选箱</div>
+              <div class="prize dim">{{ t.stage === 'waiting' ? '待挑战' : '进行中' }}</div>
+              <button
+                v-if="t.stage === 'waiting'"
+                class="table-start-btn"
+                type="button"
+                data-screen-hit="1"
+                :disabled="screenBusy"
+                @click="startTable(t.no)"
+              >
+                开始此桌
+              </button>
+              <div v-else class="sub">12 箱 · 挑战进行中</div>
             </template>
             <template v-else>
               <div class="row1">
                 <span class="tno"><b>{{ t.no }}</b>桌</span>
-                <span class="st wait">等待</span>
+                <span class="st wait">{{ t.stage === 'waiting' ? '等待' : '挑战中' }}</span>
               </div>
-              <div class="prize dim">—</div>
-              <div class="sub">未开始</div>
+              <div class="prize dim">{{ t.stage === 'waiting' ? '—' : '进行中' }}</div>
+              <button
+                v-if="t.stage === 'waiting'"
+                class="table-start-btn"
+                type="button"
+                data-screen-hit="1"
+                :disabled="screenBusy"
+                @click="startTable(t.no)"
+              >
+                开始此桌
+              </button>
+              <div v-else class="sub">{{ t.stage === 'waiting' ? '未开始' : '进行中' }}</div>
             </template>
           </div>
         </div>

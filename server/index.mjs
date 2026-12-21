@@ -1128,24 +1128,32 @@ const server = http.createServer(async (req, res) => {
 
     /* ---------------- 大屏直接操作（现场鼠标/触摸，后台按钮同样可用） ---------------- */
     if (req.method === 'POST' && p === '/api/screen/action') {
-      if (!screenControlActive(store.state)) {
+      const body = await readBody(req)
+      const action = String(body.action ?? '')
+      // 允许动作：开始某桌 / 返回待机选桌 / 选初始箱 / 开箱 / 使用 AI / 成交或不成交 / 决策页返回开箱 / 提前开自己的箱子
+      const allowedScreenActions = [
+        'start_table',
+        'standby',
+        'select',
+        'open',
+        'open_initial',
+        'ai',
+        'deal',
+        'no_deal',
+        'return_opening'
+      ]
+      if (!allowedScreenActions.includes(action)) {
+        return fail(res, 403, '大屏只允许开始/切换桌、选箱、开箱、提前开箱、使用 AI、成交决策与返回开箱')
+      }
+      // 开始游戏与返回待机属于流程导航，不依赖大屏操作模式；其余操作仍需后台开启大屏操作模式
+      const navAction = action === 'start_table' || action === 'standby'
+      if (!navAction && !screenControlActive(store.state)) {
         return fail(res, 403, '大屏操作模式已关闭，请在后台重新开启，或用后台按钮操作')
       }
-      const body = await readBody(req)
       const table = tableByNo(body.tableNo ?? store.state.currentTableNo)
       if (!table) return fail(res, 404, '桌号不存在')
-      if (table.no !== store.state.currentTableNo) return fail(res, 409, '当前不是本桌挑战')
-      const action = String(body.action ?? '')
-      // 允许动作：选初始箱 / 开箱 / 使用 AI / 桌代表成交或不成交 / 决策页立即返回开箱
-      if (
-        action !== 'select' &&
-        action !== 'open' &&
-        action !== 'ai' &&
-        action !== 'deal' &&
-        action !== 'no_deal' &&
-        action !== 'return_opening'
-      ) {
-        return fail(res, 403, '大屏只允许选箱、开箱、使用 AI、成交决策与返回开箱')
+      if (action !== 'start_table' && action !== 'standby' && table.no !== store.state.currentTableNo) {
+        return fail(res, 409, '当前不是本桌挑战')
       }
       // 每次有效操作刷新空闲计时（不写事件、不写审计，仅续期）
       const touch = () => {
@@ -1203,6 +1211,38 @@ const server = http.createServer(async (req, res) => {
             decision: action === 'deal' ? 'deal' : 'no_deal'
           },
           { actor: 'screen', detail: `大屏桌代表确认${label}` }
+        )
+        if (result.ok) touch()
+        return result.ok ? ok(res) : fail(res, 409, result.error)
+      }
+
+      if (action === 'start_table') {
+        if (table.stage === 'settled') return fail(res, 409, '本桌已结算，不能重新开始')
+        if (table.stage !== 'waiting') return fail(res, 409, '本桌已开始，请在后台重开本桌后再开始')
+        const result = store.commit(
+          { type: 'table_started', tableNo: table.no },
+          { actor: 'screen', detail: `大屏开始员工 ${table.no} 桌` }
+        )
+        if (result.ok) touch()
+        return result.ok ? ok(res, { tableNo: table.no }) : fail(res, 409, result.error)
+      }
+
+      if (action === 'standby') {
+        if (table.stage !== 'settled') {
+          return fail(res, 409, '当前桌尚未结束，不能返回待机选桌')
+        }
+        const result = store.commit(
+          { type: 'show_page', page: 'standby' },
+          { actor: 'screen', detail: '大屏返回待机页选择下一桌' }
+        )
+        if (result.ok) touch()
+        return result.ok ? ok(res) : fail(res, 409, result.error)
+      }
+
+      if (action === 'open_initial') {
+        const result = store.commit(
+          { type: 'initial_case_opened', tableNo: table.no },
+          { actor: 'screen', detail: `大屏提前开启本桌初始箱 #${table.initialNo ?? '—'}，按箱内金额直接结算` }
         )
         if (result.ok) touch()
         return result.ok ? ok(res) : fail(res, 409, result.error)
@@ -1761,6 +1801,22 @@ server.on('error', (err) => {
   console.error('[启动失败]', err)
   process.exit(1)
 })
+
+/** 进程退出前把待写入场次立即落盘，避免重启瞬间丢最后一步操作 */
+let shuttingDown = false
+function gracefulShutdown() {
+  if (shuttingDown) return
+  shuttingDown = true
+  try {
+    store.persistNow()
+  } catch (err) {
+    console.error('[退出] 场次落盘失败：', err.message)
+  }
+  server.close(() => process.exit(0))
+  setTimeout(() => process.exit(0), 600).unref()
+}
+process.once('SIGTERM', gracefulShutdown)
+process.once('SIGINT', gracefulShutdown)
 
 server.listen(PORT, '0.0.0.0', () => {
   // 重启时若仍停在 AI 页，按持久化的 aiReturnAt 恢复自动返回计时
