@@ -130,7 +130,10 @@ function renderConsole() {
   const earlyReady = openedTotal >= earlyNeed && (t.stage === 'opening' || t.stage === 'offered' || t.stage === 'called')
   const hints = {
     waiting: '点击下方任意箱子即可代桌代表选择初始箱，或点击「开始本桌」。',
-    selecting: '等待桌代表选箱：点击任意箱子作为初始箱。',
+    selecting:
+      S.session.config.amountMode === 'budget' && !t.amountsDrawn
+        ? '预算动态模式：请先点击下方「抽取本桌金额」（大屏也可点击抽取），再选择初始箱。'
+        : '等待桌代表选箱：点击任意箱子作为初始箱。',
     opening: `开箱中：已开 ${openedTotal} / ${openTotal} 箱。上一箱开完即可继续开下一箱；开满前 ${S.session.config.openPerRound?.[0] ?? 3} 箱后银行家可在手机端点「我要报价」叫停。`,
     called: `银行家已叫停（已开 ${openedTotal} / ${openTotal} 箱）：本桌开箱暂停，等待银行家提交报价；可在右侧「撤销叫停」恢复开箱。`,
     offered: r.status === 'open' ? `第 ${r.offerVersion} 次报价投票进行中：员工提交即锁定、不可改票；改价或重开会作废旧票并重新开放投票（本版本重开剩 ${r.reopenLeft ?? 0} 次）。` : '本次报价投票已锁定。',
@@ -142,7 +145,7 @@ function renderConsole() {
             : '银行家奖金池不变'
         }。`
       : t.settle?.autoFinal
-        ? `本桌 11 箱已全部开满自动终局，按未成交结算：员工奖金 ${t.settle ? money(t.settle.employeePrize) : '—'}，银行家奖金池不变。`
+        ? `本桌 11 箱已全部开满自动终局，与银行家最后一次报价比较结算：员工奖金 ${t.settle ? money(t.settle.employeePrize) : '—'}。`
         : `本桌已结算：员工奖金 ${t.settle ? money(t.settle.employeePrize) : '—'}。`
   }
   $('tableHint').textContent = hints[t.stage] ?? ''
@@ -160,6 +163,10 @@ function renderConsole() {
 
   const enabled = {
     start: t.stage === 'waiting',
+    drawAmounts:
+      S.session.config.amountMode === 'budget' &&
+      !t.amountsDrawn &&
+      (t.stage === 'selecting' || t.stage === 'waiting'),
     // v1.2.5：叫停后由后台撤销，恢复开箱
     cancelStop: t.stage === 'called',
     earlyOpen: earlyReady && !!t.initialNo,
@@ -190,8 +197,8 @@ function renderConsole() {
           : t.stage !== 'opening' && t.stage !== 'offered' && t.stage !== 'called'
             ? `累计已开 ${openedTotal} 箱（已达阈值），但当前不在开箱或报价阶段，暂不可提前开箱。`
             : t.stage === 'offered' || t.stage === 'called'
-              ? `累计已开 ${openedTotal} 箱，可提前开自己的箱：开启即视为放弃待决报价，直接按箱内金额结算、不计算员工差值；报价高于箱内时按差额补入银行家奖金池。`
-              : `累计已开 ${openedTotal} 箱，可提前开自己的箱：立即揭晓箱内金额并按该金额结算，不再接受报价、不计算员工差值；银行家奖金池不变。`
+              ? `累计已开 ${openedTotal} 箱，可提前开自己的箱：开启即视为放弃待决报价，并与银行家最后一次报价比较；最后报价高于箱内时按差额补入银行家奖金池。`
+              : `累计已开 ${openedTotal} 箱，可提前开自己的箱：立即揭晓箱内金额，并与银行家最后一次报价比较；最后报价高于箱内时按差额补入银行家奖金池。`
 
   const total = r.votes.deal + r.votes.noDeal
   const dp = pct(r.votes.deal, total)
@@ -288,8 +295,17 @@ function renderConsole() {
 
 function renderConfigSummary() {
   const c = S.session.config
+  const isBudget = c.amountMode === 'budget'
+  const settled = (S.session.tables ?? []).filter((t) => t.stage === 'settled')
+  const spent = settled.reduce((a, t) => a + (t.settle?.employeePrize ?? 0), 0)
+  const budgetLeft = (c.totalBudget ?? 0) - spent
+  const budgetRow = isBudget
+    ? `<tr><th>金额模式</th><td>预算动态 · 每桌抽取</td><th>整场总预算</th><td>${money(c.totalBudget ?? 0)}</td></tr>
+       <tr><th>已结算支出</th><td>${money(spent)}</td><th>剩余预算</th><td>${money(budgetLeft)}</td></tr>`
+    : `<tr><th>金额模式</th><td>固定档位（原玩法）</td><th>每桌抽取</th><td>无需抽取</td></tr>`
   $('configSummary').innerHTML = `
     <div class="table-wrap"><table class="table">
+      ${budgetRow}
       <tr><th>桌数</th><td>${c.tableCount}</td><th>开箱总数</th><td>11 箱（12 档扣除初始箱）</td></tr>
       <tr><th>开箱节奏</th><td>开局连开 3 箱，之后每开 1 箱</td><th>投票人数</th><td>不设上限 · 按实时扫码去重人数</td></tr>
       <tr><th>初始银行家奖金池</th><td>${money(c.leaderInitialPool)}</td><th>每桌 AI</th><td>${c.aiPerTable} 次</td></tr>
@@ -304,6 +320,8 @@ function renderConfigSummary() {
 function fillConfigForm() {
   const c = S.session.config
   $('cfgTables').value = c.tableCount
+  $('cfgAmountMode').value = c.amountMode === 'budget' ? 'budget' : 'fixed'
+  $('cfgBudget').value = c.totalBudget ? c.totalBudget / 100 : ''
   $('cfgAi').value = c.aiPerTable
   $('cfgEarly').value = c.earlyOpenAfter ?? 5
   $('cfgOfferLimit').value = c.offerLimit ?? 2
@@ -434,6 +452,11 @@ const handlers = {
     const t = currentTable()
     if (t.stage === 'settled') return toast('本桌已结算', true)
     await act('/api/admin/table', { tableNo: t.no, action: 'start' }, `已开始员工 ${t.no} 桌`)
+  },
+  async drawAmounts() {
+    const t = currentTable()
+    if (S.session.config.amountMode !== 'budget' || t.amountsDrawn) return toast('当前无需抽取金额', true)
+    await act('/api/admin/draw-amounts', { tableNo: t.no }, `已为员工 ${t.no} 桌抽取本桌金额档位`)
   },
   /** v1.2.5：撤销银行家叫停，恢复开箱（写审计） */
   async cancelStop() {
@@ -691,8 +714,15 @@ $('configForm').addEventListener('submit', async (e) => {
   if (amounts.length !== 12 || amounts.some((n) => !Number.isFinite(n) || n <= 0)) {
     return toast('请填写 12 个大于 0 的箱子金额', true)
   }
+  const amountMode = $('cfgAmountMode').value === 'budget' ? 'budget' : 'fixed'
+  const totalBudget = Number($('cfgBudget').value || 0)
+  if (amountMode === 'budget' && !(totalBudget > 0)) {
+    return toast('预算动态模式请填写大于 0 的整场总预算', true)
+  }
   const payload = {
     tableCount: Number($('cfgTables').value),
+    amountMode,
+    totalBudget,
     caseAmountsYuan: amounts,
     leaderInitialPool: Number($('cfgPool').value),
     aiPerTable: Number($('cfgAi').value),

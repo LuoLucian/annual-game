@@ -27,6 +27,10 @@ export interface SessionConfig {
   openPerRound: number[]
   /** 箱子金额档位（整数分） */
   caseAmounts: CaseAmountDef[]
+  /** 金额模式：fixed 固定档位；budget 按整场总预算动态抽取 */
+  amountMode?: 'fixed' | 'budget'
+  /** 整场总预算（整数分，预算模式） */
+  totalBudget?: number
   /** 银行家初始银行家奖金池（整数分），默认 500 元 */
   leaderInitialPool: number
   /** 每桌参与投票人数，默认 10 */
@@ -184,6 +188,10 @@ export interface TableState {
   name: string
   stage: TableStage
   cases: GameCase[]
+  /** 预算动态模式：本桌金额是否已抽取完成 */
+  amountsDrawn?: boolean
+  /** 预算动态模式：抽取后的 12 档金额集合（升序，不含箱号映射） */
+  amounts?: number[]
   initialNo: number | null
   /** 初始箱被选中的时间戳（毫秒）：大屏据此先走 2.6s selected 呼吸，再转 locked */
   initialSelectedAt?: number
@@ -260,6 +268,7 @@ export type GameEvent =
   | { type: 'table_changed'; tableNo: number; at?: number }
   | { type: 'table_started'; tableNo: number; at?: number }
   | { type: 'table_reset'; tableNo: number; at?: number }
+  | { type: 'table_amounts_drawn'; tableNo: number; amounts?: number[]; at?: number }
   | { type: 'initial_case_selected'; tableNo: number; caseNo: number; at?: number }
   | { type: 'case_opened'; tableNo: number; caseNo: number; amount?: number; at?: number }
   | {

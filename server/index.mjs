@@ -210,10 +210,20 @@ function bankerSignal() {
 }
 
 /** 广播事件：大屏/后台收原始事件，手机端收本桌快照，银行家只收刷新信号 */
-/** 大屏事件：隐藏银行家 AI 提示与暂停事件；仅完整轮次结束回到开箱页时才更新 AI 剩余次数 */
+/** 大屏事件：隐藏银行家 AI 提示与暂停事件；仅在完整轮次结束回到开箱页时才更新 AI 剩余次数 */
 function screenEvent(event) {
   if (event.type === 'banker_hint_used' || event.type === 'call_stop_pause') return null
   const s = store.state
+  if (event.type === 'table_amounts_drawn') {
+    const t = s.tables.find((x) => x.no === event.tableNo)
+    if (t) {
+      return {
+        ...event,
+        amountsDrawn: true,
+        amounts: t.cases.map((c) => c.amount).sort((a, b) => a - b)
+      }
+    }
+  }
   if (event.type === 'round_continue' && s.page === 'opening') {
     const t = currentTable(s)
     if (t && t.stage === 'opening' && t.roundNo > 1) {
@@ -1190,6 +1200,7 @@ const server = http.createServer(async (req, res) => {
       const allowedScreenActions = [
         'start_table',
         'standby',
+        'draw_amounts',
         'select',
         'open',
         'open_initial',
@@ -1215,6 +1226,15 @@ const server = http.createServer(async (req, res) => {
       // 记录最近操作时间（不写事件、不写审计；大屏操作模式不再自动关闭）
       const touch = () => {
         store.state.screenControlAt = Date.now()
+      }
+
+      if (action === 'draw_amounts') {
+        const result = store.commit(
+          { type: 'table_amounts_drawn', tableNo: table.no },
+          { actor: 'screen', detail: `大屏抽取员工 ${table.no} 桌金额档位` }
+        )
+        if (result.ok) touch()
+        return result.ok ? ok(res) : fail(res, 409, result.error)
       }
 
       if (action === 'select') {
@@ -1296,7 +1316,7 @@ const server = http.createServer(async (req, res) => {
       if (action === 'open_initial') {
         const result = store.commit(
           { type: 'initial_case_opened', tableNo: table.no },
-          { actor: 'screen', detail: `大屏提前开启本桌初始箱 #${table.initialNo ?? '—'}，按箱内金额直接结算` }
+          { actor: 'screen', detail: `大屏提前开启本桌初始箱 #${table.initialNo ?? '—'}，与银行家最后一次报价比较结算` }
         )
         if (result.ok) touch()
         return result.ok ? ok(res) : fail(res, 409, result.error)
@@ -1427,9 +1447,14 @@ const server = http.createServer(async (req, res) => {
           aiRevealSec: Number(body.aiRevealSec ?? 5),
           aiReturnSec: Number(body.aiReturnSec ?? 15),
           leaderPoolCap: body.leaderPoolCap == null || body.leaderPoolCap === '' ? null : toCents(body.leaderPoolCap),
+          amountMode: body.amountMode === 'budget' ? 'budget' : 'fixed',
+          totalBudget: Math.max(0, toCents(body.totalBudget ?? 0) || 0),
           caseAmounts: amounts
             ? amounts.map((a) => ({ amount: a }))
             : undefined
+        }
+        if (config.amountMode === 'budget' && !(config.totalBudget > 0)) {
+          return fail(res, 400, '预算动态模式请填写大于 0 的整场总预算')
         }
         const session = store.reset(config, {
           actor: 'admin',
@@ -1476,6 +1501,18 @@ const server = http.createServer(async (req, res) => {
           return result.ok ? ok(res) : fail(res, 409, result.error)
         }
         const result = store.commit({ type: 'table_changed', tableNo }, { actor: 'admin', detail: `切换到大屏待机 ${tableNo} 桌` })
+        return result.ok ? ok(res) : fail(res, 409, result.error)
+      }
+
+      if (req.method === 'POST' && p === '/api/admin/draw-amounts') {
+        const body = await readBody(req)
+        const tableNo = Number(body.tableNo ?? s.currentTableNo)
+        const table = tableByNo(tableNo)
+        if (!table) return fail(res, 404, '桌号不存在')
+        const result = store.commit(
+          { type: 'table_amounts_drawn', tableNo },
+          { actor: 'admin', detail: `后台为员工 ${tableNo} 桌抽取金额档位` }
+        )
         return result.ok ? ok(res) : fail(res, 409, result.error)
       }
 

@@ -1474,6 +1474,51 @@
 }
 .offer-meta { font-size: 14px; color: var(--ink-3); letter-spacing: 1px; }
 
+/* 预算动态模式：选箱页初始化抽取金额互动 */
+.select-grid.draw-locked .case-grid,
+.select-grid.draw-locked .side-panel {
+  filter: blur(2px) brightness(.55);
+  pointer-events: none;
+  user-select: none;
+}
+.select-grid { position: relative; }
+.draw-gate {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 20;
+  width: min(620px, 72%); padding: 38px 42px 34px; border-radius: 24px; text-align: center;
+  border: 1px solid rgba(240, 201, 122, .5);
+  background:
+    radial-gradient(circle at 50% 0%, rgba(255, 216, 140, .16), transparent 58%),
+    linear-gradient(165deg, rgba(46, 15, 16, .96), rgba(18, 8, 9, .97));
+  box-shadow: 0 30px 80px rgba(0, 0, 0, .62), inset 0 1px 0 rgba(255, 236, 190, .14);
+}
+.dg-kicker { font-size: 14px; letter-spacing: 4px; color: var(--gold-200); opacity: .92; }
+.dg-title {
+  margin-top: 12px; font-family: var(--f-serif); font-size: clamp(34px, 4vw, 50px); font-weight: 700;
+  letter-spacing: 4px; color: #fff3d6; text-shadow: 0 0 28px rgba(255, 208, 120, .28);
+}
+.dg-desc { margin: 16px auto 0; max-width: 480px; font-size: 16px; line-height: 1.75; color: var(--ink-2); letter-spacing: 1px; }
+.dg-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 12px;
+  margin-top: 26px; min-width: 300px; min-height: 62px; padding: 0 34px; border-radius: 999px;
+  cursor: pointer; font-family: var(--f-sans); font-size: 20px; font-weight: 700; letter-spacing: 3px;
+  color: #3a1608; border: 1px solid rgba(255, 246, 210, .85);
+  background: linear-gradient(135deg, #fff0bd 0%, #f0c66a 42%, #ffd98a 58%, #d9a03c 100%);
+  box-shadow: 0 12px 34px rgba(240, 180, 80, .34), inset 0 1px 0 rgba(255, 255, 255, .75);
+  transition: transform .2s, box-shadow .2s, filter .2s;
+}
+.dg-btn:hover:not(:disabled) { transform: translateY(-2px) scale(1.02); box-shadow: 0 16px 42px rgba(255, 196, 92, .46); }
+.dg-btn:active:not(:disabled) { transform: scale(.985); }
+.dg-btn:disabled { cursor: default; filter: grayscale(.35) brightness(.78); opacity: .78; }
+.dg-spark { font-size: 17px; color: #8a4a0a; animation: dgTwinkle 1.2s ease-in-out infinite; }
+.dg-btn .dg-spark:last-child { animation-delay: .6s; }
+@keyframes dgTwinkle { 0%, 100% { opacity: .45; transform: scale(.85); } 50% { opacity: 1; transform: scale(1.15); } }
+.dg-tip { margin: 14px 0 0; font-size: 13px; color: #ff9aa5; letter-spacing: 1px; }
+.value-list.pending { justify-content: center; align-items: center; min-height: 120px; }
+.pending-pill {
+  padding: 10px 18px; border-radius: 999px; border: 1px dashed rgba(240, 201, 122, .4);
+  color: var(--ink-3); font-size: 15px; letter-spacing: 2px;
+}
+
 /* AI 分析页：右上角返回按钮（员工侧分析可随时返回报价页） */
 .ai-head-right { display: flex; align-items: center; gap: 18px; }
 .ai-back-btn {

@@ -254,16 +254,31 @@ export function applyEvent(state: SessionState, event: GameEvent): void {
     case 'table_started': {
       state.currentTableNo = event.tableNo
       table.stage = 'selecting'
+      if (table.amountsDrawn == null) table.amountsDrawn = config.amountMode !== 'budget'
       state.page = 'select'
       break
     }
     case 'table_reset': {
       // 异常兜底：重开本桌（保持本桌种子，箱号金额映射不变）
       const idx = state.tables.findIndex((t) => t.no === table.no)
-      state.tables[idx] = createTable(config, table.no, state.seed)
+      const fresh = createTable(config, table.no, state.seed)
+      if (config.amountMode === 'budget') {
+        fresh.amountsDrawn = false
+        fresh.amounts = []
+        fresh.cases.forEach((c) => {
+          c.amount = 0
+        })
+      }
+      state.tables[idx] = fresh
       state.currentTableNo = table.no
       state.page = 'standby'
       syncPool(state)
+      break
+    }
+    case 'table_amounts_drawn': {
+      table.amountsDrawn = true
+      const evAmounts = (event as { amounts?: number[] }).amounts
+      if (Array.isArray(evAmounts)) table.amounts = evAmounts.slice()
       break
     }
     case 'initial_case_selected': {
@@ -313,28 +328,30 @@ export function applyEvent(state: SessionState, event: GameEvent): void {
       // 累计 11 箱全部开出：自动终局，停止报价，公开初始箱金额并按未成交结算
       if (openedCount(table) >= openableTotal(config)) {
         const initial = table.cases.find((c) => c.status === 'initial')
-        const abandoned = r.offer != null ? r.offer : 0
-        // 自动终局按未成交结算，奖金池不变；待决报价由系统强制 dropped
+        // 自动开初始箱同样与银行家最后一次报价比较结算
+        const offer = lastOffer(table) ?? 0
         const pending = r.offer != null && r.status === 'open'
         if (initial) {
           initial.status = 'opened'
           initial.openedAt = at
-          const calc = settle('no_deal', 0, initial.amount, state.leaderPool, config.leaderPoolCap)
+          const calc = settle('no_deal', offer, initial.amount, state.leaderPool, config.leaderPoolCap, {
+            forfeit: offer > 0
+          })
           table.decision = 'no_deal'
           table.settle = {
             decision: 'no_deal',
-            bankerOffer: abandoned,
+            bankerOffer: offer,
             initialNo: initial.no,
             caseAmount: initial.amount,
             poolBefore: state.leaderPool,
             ...calc,
             earlyOpen: false,
             autoFinal: true,
-            abandonedOffer: abandoned > 0,
+            abandonedOffer: offer > 0,
             settledAt: at
           }
           table.stage = 'settled'
-          if (pending) r.offerStatus = 'dropped'
+          if (pending) r.offerStatus = offer > initial.amount ? 'forfeited' : 'dropped'
           table.rounds.forEach((x) => {
             if (x.status === 'open') x.status = 'locked'
           })
@@ -519,30 +536,30 @@ export function applyEvent(state: SessionState, event: GameEvent): void {
       const initial = table.cases.find((c) => c.no === table.initialNo)
       if (!initial || initial.status !== 'initial') break
       const r = currentRound(table)
-      // 报价后继续开箱会让 stage 回到 opening，但报价仍待决，需按待决处理
+      // 与银行家最后一次报价比较结算（包含本轮待决报价或之前轮次最后一次报价）
+      const offer = lastOffer(table) ?? 0
       const pending = r.status === 'open' && r.offer != null && r.offerVersion != null
-      const abandoned = pending ? (r.offer ?? 0) : 0
       initial.status = 'opened'
       initial.openedAt = at
-      const calc = settle('no_deal', abandoned, initial.amount, state.leaderPool, config.leaderPoolCap, {
-        forfeit: pending
+      const calc = settle('no_deal', offer, initial.amount, state.leaderPool, config.leaderPoolCap, {
+        forfeit: offer > 0
       })
       table.decision = 'no_deal'
       table.settle = {
         decision: 'no_deal',
-        bankerOffer: abandoned,
+        bankerOffer: offer,
         initialNo: initial.no,
         caseAmount: initial.amount,
         poolBefore: state.leaderPool,
         ...calc,
         earlyOpen: true,
-        abandonedOffer: abandoned > 0,
+        abandonedOffer: offer > 0,
         settledAt: at,
         // 服务端下发的结算明细优先
         ...(event.settle ?? {})
       }
       table.stage = 'settled'
-      if (pending) r.offerStatus = abandoned > initial.amount ? 'forfeited' : 'dropped'
+      if (pending) r.offerStatus = offer > initial.amount ? 'forfeited' : 'dropped'
       table.rounds.forEach((r) => {
         if (r.status === 'open') r.status = 'locked'
       })

@@ -31,6 +31,8 @@ export const DEFAULT_CONFIG: SessionConfig = {
   rounds: 9,
   openPerRound: [3, 1, 1, 1, 1, 1, 1, 1, 1],
   caseAmounts: CASE_AMOUNTS,
+  amountMode: 'fixed',
+  totalBudget: 0,
   leaderInitialPool: yuan(200),
   votersPerTable: 10,
   aiPerTable: 1,

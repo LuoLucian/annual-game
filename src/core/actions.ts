@@ -18,6 +18,7 @@ export const screenControlOn = computed(
 )
 
 export type ScreenActionKind =
+  | 'draw_amounts'
   | 'select'
   | 'open'
   | 'ai'

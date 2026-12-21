@@ -35,6 +35,10 @@ export const DEFAULT_CONFIG = {
   rounds: 9,
   openPerRound: [3, 1, 1, 1, 1, 1, 1, 1, 1],
   caseAmounts: CASE_AMOUNTS,
+  /** 金额模式：fixed = 经典固定档位；budget = 按整场总预算动态抽取（每桌初始化抽取一次） */
+  amountMode: 'fixed',
+  /** 预算动态模式：整场游戏总预算（分），作为约最高兑付参考，软约束 */
+  totalBudget: 0,
   leaderInitialPool: 20000,
   votersPerTable: 10,
   aiPerTable: 1,
@@ -98,6 +102,8 @@ export function normalizeConfig(patch = {}) {
       amount: Math.max(0, Math.round(a.amount)),
       tier: a.tier ?? tierOf(a.amount, CASE_AMOUNTS)
     })),
+    amountMode: patch.amountMode === 'budget' ? 'budget' : 'fixed',
+    totalBudget: Math.max(0, Math.round(Number(patch.totalBudget ?? DEFAULT_CONFIG.totalBudget ?? 0) || 0)),
     leaderInitialPool: Math.max(0, Math.round(patch.leaderInitialPool ?? DEFAULT_CONFIG.leaderInitialPool)),
     votersPerTable: Math.max(1, Math.round(patch.votersPerTable ?? DEFAULT_CONFIG.votersPerTable)),
     aiPerTable: Math.max(1, Math.round(patch.aiPerTable ?? DEFAULT_CONFIG.aiPerTable)),
@@ -202,9 +208,54 @@ function makeRound(no, targetCount = 0) {
   }
 }
 
+/** 预算动态模式：已结算桌实际支出合计（分） */
+export function budgetSpent(state) {
+  return state.tables.reduce(
+    (sum, t) => sum + (t.stage === 'settled' ? Number(t.settle?.employeePrize ?? 0) : 0),
+    0
+  )
+}
+
+/** 预算动态模式：当前剩余预算与每桌参考预算（分）；未用完预算自动滚动到后续桌 */
+export function budgetSnapshot(state) {
+  const total = Math.max(0, Number(state.config?.totalBudget ?? 0))
+  const spent = budgetSpent(state)
+  const remaining = total - spent
+  const remainingTables = Math.max(1, state.tables.filter((t) => t.stage !== 'settled').length)
+  return {
+    total,
+    spent,
+    remaining,
+    remainingTables,
+    perTable: Math.max(0, Math.round(remaining / remainingTables))
+  }
+}
+
+/** 将基准档位比例整体缩放到目标金额，并做百/十/五元取整，保持原有分布比例与递增唯一性 */
+export function scaleBudgetAmounts(baseDefs, targetMaxCents, factor = 1) {
+  const baseMax = Math.max(1, ...baseDefs.map((d) => d.amount))
+  const nice = (cents) => {
+    const yuan = cents / 100
+    if (yuan >= 1000) return Math.round(yuan / 100) * 100
+    if (yuan >= 100) return Math.round(yuan / 10) * 10
+    return Math.max(5, Math.round(yuan / 5) * 5)
+  }
+  let prev = 0
+  return baseDefs.map((d) => {
+    const rawYuan = (d.amount / baseMax) * (targetMaxCents / 100) * factor
+    let yuan = nice(rawYuan * 100)
+    if (yuan <= prev) yuan = prev + (prev < 100 ? 5 : prev < 1000 ? 10 : 100)
+    prev = yuan
+    return { amount: Math.max(500, Math.round(yuan * 100)), tier: d.tier }
+  })
+}
+
 export function createTable(config, no, seed) {
   const rng = mulberry32(seed + no * 7919)
-  const shuffled = shuffle(config.caseAmounts, rng)
+  const budgetMode = config.amountMode === 'budget'
+  const shuffled = budgetMode
+    ? config.caseAmounts.map((def) => ({ amount: 0, tier: def.tier }))
+    : shuffle(config.caseAmounts, rng)
   return {
     id: `T${no}`,
     no,
@@ -212,10 +263,17 @@ export function createTable(config, no, seed) {
     stage: 'waiting',
     cases: shuffled.map((def, i) => ({
       no: i + 1,
-      amount: def.amount,
+      amount: budgetMode ? 0 : def.amount,
       tier: def.tier,
       status: 'sealed'
     })),
+    /** 预算动态模式：本桌 12 档金额需在选初始箱前通过抽取互动生成一次 */
+    amountsDrawn: !budgetMode,
+    amountsDrawnAt: 0,
+    budgetTarget: 0,
+    budgetAllocation: 0,
+    budgetRemainingBefore: 0,
+    budgetRoll: 1,
     initialNo: null,
     initialSelectedAt: 0,
     roundNo: 1,
@@ -705,9 +763,44 @@ export function applyEvent(state, event) {
       syncPool(state)
       return { ok: true }
     }
+    case 'table_amounts_drawn': {
+      // 预算动态模式：每桌初始化时通过一次抽取互动生成 12 档金额
+      if (config.amountMode !== 'budget') return { ok: false, error: '当前为固定档位模式，无需抽取金额' }
+      if (table.amountsDrawn) return { ok: false, error: '本桌金额已抽取，不能重复抽取' }
+      if (table.stage === 'settled') return { ok: false, error: '本桌已结算，不能抽取金额' }
+      if (table.stage !== 'selecting' && table.stage !== 'waiting') {
+        return { ok: false, error: '请在本桌初始化选箱阶段抽取金额' }
+      }
+      const snap = budgetSnapshot(state)
+      const rng = mulberry32(((state.seed ^ (table.no * 7919) ^ (at & 0xffffffff)) >>> 0) || 1)
+      // 每桌抽取时在参考预算附近轻微浮动（±6%），作为“大概最高兑付”的互动感
+      const roll = 0.94 + rng() * 0.12
+      const target = Math.max(50000, Math.round(Math.max(0, snap.perTable) * roll))
+      const scaled = scaleBudgetAmounts(config.caseAmounts, target, 1)
+      const order = shuffle(
+        scaled.map((x, i) => ({ ...x, i })),
+        mulberry32(((state.seed + table.no * 104729 + at) >>> 0) || 2)
+      )
+      table.cases.forEach((c, i) => {
+        c.amount = order[i]?.amount ?? scaled[i]?.amount ?? 0
+        c.tier = order[i]?.tier ?? scaled[i]?.tier ?? 'low'
+        c.status = 'sealed'
+      })
+      table.amountsDrawn = true
+      table.amountsDrawnAt = at
+      table.budgetTarget = target
+      table.budgetAllocation = snap.perTable
+      table.budgetRemainingBefore = snap.remaining
+      table.budgetRoll = roll
+      state.updatedAt = at
+      return { ok: true }
+    }
     case 'initial_case_selected': {
       if (table.stage === 'settled') return { ok: false, error: '本桌已结算' }
       if (table.stage !== 'selecting') return { ok: false, error: '已选初始箱，如需更换请先回退或重开本桌' }
+      if (config.amountMode === 'budget' && !table.amountsDrawn) {
+        return { ok: false, error: '请先抽取本桌奖金档位，再选择初始箱' }
+      }
       const target = table.cases.find((c) => c.no === event.caseNo)
       if (!target) return { ok: false, error: '箱子不存在' }
       if (target.status === 'opened') return { ok: false, error: '该箱已开启，不能作为初始箱' }
@@ -1217,7 +1310,7 @@ export function applyEvent(state, event) {
 export function publicSession(state) {
   // 设备归属与「每桌人数」配置属于内部数据，不下发大屏
   const { deviceHome, screenControlAt, screenControlExpiresAt, ...rest } = state
-  const { votersPerTable, ...config } = state.config
+  const { votersPerTable, totalBudget, ...config } = state.config
   // 空闲到期但自动关闭定时器还没落地的瞬间，也要按「已关闭」下发，避免角标还在但点不动
   const screenOn = screenControlActive(state)
   return {
@@ -1242,6 +1335,12 @@ export function publicSession(state) {
         quoteSec: state.config.quoteSec ?? 30,
         /** 银行家 AI 提示剩余次数：只随完整轮次结束更新，大屏在回到开箱页时展示 */
         bankerAiLeft: t.bankerAiRevealLeft ?? 1,
+        /** 预算动态模式：是否已抽取本桌金额，以及排序后的 12 档金额（不含箱号映射） */
+        amountsDrawn: t.amountsDrawn !== false,
+        amounts:
+          t.amountsDrawn !== false
+            ? t.cases.map((c) => c.amount).sort((a, b) => a - b)
+            : [],
         roundOfferCount: currentRound(t).offerCount ?? 0,
         offerLimit: state.config.offerLimit ?? 2,
         offerLeft: offerLeft(t, state.config),
@@ -1295,6 +1394,8 @@ export function adminSession(state) {
       rounds: c.rounds,
       openPerRound: c.openPerRound.slice(),
       caseAmounts: c.caseAmounts.map((a) => ({ amount: a.amount, tier: a.tier })),
+      amountMode: c.amountMode === 'budget' ? 'budget' : 'fixed',
+      totalBudget: c.totalBudget ?? 0,
       leaderInitialPool: c.leaderInitialPool,
       aiPerTable: c.aiPerTable,
       leaderPoolCap: c.leaderPoolCap,
@@ -1321,6 +1422,10 @@ export function adminSession(state) {
       stage: t.stage,
       initialNo: t.initialNo,
       roundNo: t.roundNo,
+      amountsDrawn: t.amountsDrawn !== false,
+      budgetTarget: t.budgetTarget ?? 0,
+      budgetAllocation: t.budgetAllocation ?? 0,
+      budgetRemainingBefore: t.budgetRemainingBefore ?? 0,
       openedCount: openedCount(t),
       openTotal: openableTotal(c),
       callStopped: !!t.callStop?.active,
@@ -1385,10 +1490,21 @@ export function adminSession(state) {
 }
 
 /** 员工端视图：只给本桌需要的信息，不含 AI、不含箱内未开金额 */
+/** 本桌实际 12 档金额：预算动态模式使用抽取后的金额集合，未抽取时为空 */
+export function tableAmountDefs(config, table) {
+  if (config.amountMode === 'budget') {
+    if (!table.amountsDrawn) return []
+    return table.cases
+      .map((c) => ({ amount: c.amount, tier: c.tier }))
+      .sort((a, b) => a.amount - b.amount)
+  }
+  return config.caseAmounts
+}
+
 /** 12 档金额的剩余状态：只给金额集合与是否已开出，不含箱号对应关系 */
 export function tierStates(config, table) {
   const pool = table.cases.filter((c) => c.status === 'opened').map((c) => c.amount)
-  return config.caseAmounts.map(({ amount }) => {
+  return tableAmountDefs(config, table).map(({ amount }) => {
     const hit = pool.indexOf(amount)
     if (hit >= 0) {
       pool.splice(hit, 1)
