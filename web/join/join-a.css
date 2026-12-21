@@ -198,6 +198,33 @@ body[data-state="voted"] .vote-submit { margin-top: var(--gap-m); }
   .amts-sum b { font-size: clamp(14px, 2.1vh, 18px); }
 }
 
+/* 投票阶段一屏紧凑布局：避免报价/投票内容超出屏幕 */
+body.emp[data-view="vote"] .view > .spacer { flex: 0 1 4px; min-height: 4px; }
+body.emp[data-view="vote"] .view > .spacer-s { flex: 0 1 6px; min-height: 6px; }
+body.emp[data-view="vote"] .emblem { display: none; }
+body.emp[data-view="vote"] .chest-shelf { margin: 0 0 2px; padding: 5px 10px; }
+body.emp[data-view="vote"] .cs-chest { width: 24px; }
+body.emp[data-view="vote"] .hero { padding-top: 4px; padding-bottom: 2px; }
+body.emp[data-view="vote"] .hero .offer { font-size: clamp(42px, 7.2vh, 64px); margin: 2px 0 4px; line-height: 1; }
+body.emp[data-view="vote"] .hero .meta { margin-top: 2px; font-size: 12px; }
+body.emp[data-view="vote"] .vote { padding-top: 6px; }
+body.emp[data-view="vote"] .vote .sec-head { margin-bottom: 6px; padding-bottom: 5px; }
+body.emp[data-view="vote"] .btns { gap: 8px; }
+body.emp[data-view="vote"] .v { min-height: 52px; padding-top: 7px; padding-bottom: 7px; }
+body.emp[data-view="vote"] .v .k { font-size: 17px; }
+body.emp[data-view="vote"] .v .z { font-size: 12px; }
+body.emp[data-view="vote"] .tally { margin-top: 6px; }
+body.emp[data-view="vote"] .note { margin-top: 6px; font-size: 11px; line-height: 1.4; }
+body.emp[data-view="vote"] .vote-submit { margin-top: 8px; height: 42px; min-height: 42px; }
+body.emp[data-view="vote"] .amts { padding-top: 8px; }
+body.emp[data-view="vote"] .amts .amts-head { margin-bottom: 6px; padding-bottom: 4px; }
+body.emp[data-view="vote"] .amts .grid { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+body.emp[data-view="vote"] .amts .cell { height: clamp(28px, 4.2vh, 38px); font-size: clamp(13px, 2.1vh, 16px); }
+@media (max-height: 620px) {
+  body.emp[data-view="vote"] .amts .grid { grid-template-columns: repeat(6, 1fr); }
+  body.emp[data-view="vote"] .amts .cell { height: 28px; }
+}
+
 /* 结算结果：只保留员工关心的成交/初始箱对照，不显示银行家结算信息 */
 .emp-result-hero { cursor: pointer; }
 .emp-result-card { padding-bottom: 14px; }

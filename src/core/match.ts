@@ -285,6 +285,8 @@ export function applyEvent(state: SessionState, event: GameEvent): void {
       target.openedAt = at
       const r = ensureRound(table, table.roundNo, config)
       if (!r.openedNos.includes(target.no)) r.openedNos.push(target.no)
+      // 开下一个箱子后重新获得完整报价次数
+      if (r.offer == null) r.offerCount = 0
       table.stage = 'opening'
       state.currentTableNo = table.no
       state.page = 'opening'
@@ -426,11 +428,14 @@ export function applyEvent(state: SessionState, event: GameEvent): void {
       if (r.openedNos.length < r.targetCount) return
       if (r.status === 'open') return
       if (table.stage === 'decided' && table.decision === 'deal') return
+      const prevUsed = r.offerCount ?? r.offerHistory?.length ?? 0
       r.status = 'archived'
       r.archivedAt = at
       table.decision = null
       table.roundNo += 1
-      ensureRound(table, table.roundNo, config)
+      const nextRound = ensureRound(table, table.roundNo, config)
+      // 拒绝成交后未开新箱前结转已用报价次数，开箱后才刷新为完整 2 次
+      nextRound.offerCount = Math.min(config.offerLimit ?? 2, prevUsed)
       table.stage = 'opening'
       state.page = 'opening'
       break

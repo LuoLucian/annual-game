@@ -18,7 +18,7 @@ let hintLoading = false
 let timer = null
 let toastTimer = null
 let quoteDeadlineAt = 0 // 本地毫秒时间戳：本轮叫停后的报价截止时刻
-let quoteSec = 15
+let quoteSec = 30
 let replaceOnNext = false // 改价时首次按数字键直接替换旧金额，而不是追加
 let lastStage = ''
 let clockExpiredNotified = false
@@ -47,7 +47,7 @@ async function load() {
         flash(
           left > 0
             ? `报价超时，已消耗 1 次本轮报价次数（本轮剩 ${left} 次），可重新叫停报价`
-            : '报价超时，已消耗 1 次本轮报价次数，本轮次数已用完，下一轮开箱后可再报价',
+            : '报价超时，已消耗 1 次本轮报价次数，本轮次数已用完，开下一个箱子后可再报价',
           true,
           3600
         )
@@ -88,7 +88,7 @@ function computeState(t) {
   return 'waiting'
 }
 
-/** 叫停报价期间使用 AI 提示后，服务端会停止 15 秒倒计时（不再超时） */
+/** 叫停报价期间使用 AI 提示后，服务端会停止报价倒计时（不再超时） */
 function quotePaused() {
   const t = S?.table
   if (!t || t.stage !== 'called') return false
@@ -109,7 +109,7 @@ function syncQuoteDeadline() {
     clockExpiredNotified = false
     return
   }
-  quoteSec = Number(S.quoteSec ?? 15) || 15
+  quoteSec = Number(S.quoteSec ?? 30) || 30
   const nowServer = Number(S.serverNow ?? Date.now())
   quoteDeadlineAt = Date.now() + Math.max(0, Number(t.callStopDeadlineAt) - nowServer)
   clockExpiredNotified = false
@@ -166,7 +166,7 @@ function whatFor(t) {
     }
   }
   if ((t.offerLeft ?? 0) <= 0) {
-    return { badge: '等待中', turn: `本轮 ${t.offerLimit ?? 2} 次报价已用完，下一轮开箱可重新报价` }
+    return { badge: '等待中', turn: `本轮 ${t.offerLimit ?? 2} 次报价已用完，开下一个箱子后可重新报价` }
   }
   return { badge: '开箱中', turn: '银行家可点「我要报价」叫停开箱' }
 }
@@ -195,6 +195,7 @@ function render() {
   const calledExpired = called && !paused && quoteRemainMs() <= 0
   appEl.dataset.state = state === 'open' ? 'open' : state === 'submitted' ? 'submitted' : 'waiting'
   appEl.dataset.called = called ? '1' : '0'
+  appEl.dataset.hint = t.aiHint ? '1' : '0'
   document.body.dataset.state = appEl.dataset.state
 
   $('tableLine').textContent = `员工 ${String(t.no).padStart(2, '0')} 桌`
@@ -231,7 +232,7 @@ function render() {
   renderAI(t)
   renderHintOut(t)
 
-  // 键盘仅在 open 可点；叫停报价超过 15 秒后锁定输入，等服务端自动恢复开箱
+  // 键盘仅在 open 可点；叫停报价超过限时后锁定输入，等服务端自动恢复开箱
   $('pad').querySelectorAll('.key').forEach((b) => {
     b.disabled = state !== 'open' || submitting || calledExpired
   })
@@ -292,7 +293,7 @@ function renderClock() {
   if (paused) {
     $('qcSec').textContent = '暂停'
     $('qcUnit').textContent = ''
-    $('qcHint').textContent = hintLoading ? 'AI 计算中 · 倒计时已停止' : '使用 AI · 已停止 15 秒倒计时'
+    $('qcHint').textContent = hintLoading ? 'AI 计算中 · 倒计时已停止' : `使用 AI · 已停止 ${quoteSec} 秒倒计时`
     $('qcBar').style.width = '100%'
     return
   }
@@ -328,7 +329,7 @@ function renderAI(t) {
       : locked
         ? 'AI 提示已锁定'
         : 'AI 提示 · 本桌 1 次'
-  $('aiMeta').textContent = hintLoading ? '正在按剩余金额计算' : used ? '已使用' : locked ? '本轮已锁定' : '仅大屏展示'
+  $('aiMeta').textContent = hintLoading ? '正在结合开出概率计算' : used ? '已使用' : locked ? '本轮已锁定' : '仅大屏展示'
 }
 
 function renderHintOut(t) {
@@ -350,17 +351,18 @@ function renderHintOut(t) {
     <div class="air-range">
       <span class="air-k">参考区间</span>
       <b>¥${fmtYuan(hint.low)} – ¥${fmtYuan(hint.high)}</b>
-    </div>`
+    </div>
+    ${hint.reason ? `<p class="air-reason">${hint.reason}</p>` : ''}`
 }
 
 function renderSheet(t) {
   const earlyNeed = t.earlyOpenAfter ?? S.earlyOpenAfter ?? 5
   const hint = t.aiHint
   $('sheetRules').innerHTML = `
-    <li><b>AI 提示</b>每桌 1 次，点击后给出建议报价与参考区间；叫停报价计时期间使用 AI 会停止 15 秒倒计时，结果在本机与大屏展示。</li>
-    <li>每轮开箱最多报价 <b>${t.offerLimit ?? S.offerLimit ?? 2}</b> 次（本轮已用 ${t.roundOfferCount ?? 0} 次、剩 ${t.offerLeft ?? 0} 次，含改价）；新一轮开箱重新计数，不设整桌总次数上限。</li>
+    <li><b>AI 提示</b>每桌 1 次，结合剩余均值、初始箱开出概率与预估接受率给出建议报价、参考区间和文字理由；叫停计时期间使用 AI 会停止 ${S.quoteSec ?? 30} 秒倒计时，结果在本机与大屏展示。</li>
+    <li>每轮最多报价 <b>${t.offerLimit ?? S.offerLimit ?? 2}</b> 次（本轮已用 ${t.roundOfferCount ?? 0} 次、剩 ${t.offerLeft ?? 0} 次，含改价）；桌代表拒绝成交后未开新箱前不会刷新次数，<b>开下一个箱子后</b>重新获得完整 ${t.offerLimit ?? 2} 次。</li>
     <li>本次报价待决时可改价 <b>${t.maxRevisionsPerOffer ?? 1}</b> 次。</li>
-    <li>开满前 <b>${firstNeed()}</b> 箱后可点「我要报价」叫停开箱；叫停后须在 <b>${S.quoteSec ?? 15} 秒</b>内报出价格，超时会自动恢复开箱，并消耗 <b>1 次</b>本轮报价次数。</li>
+    <li>开满前 <b>${firstNeed()}</b> 箱后可点「我要报价」叫停开箱；叫停后须在 <b>${S.quoteSec ?? 30} 秒</b>内报出价格，超时会自动恢复开箱，并消耗 <b>1 次</b>本轮报价次数。</li>
     <li>每轮共 <b>${t.offerLimit ?? 2}</b> 次报价次数，正式提交或改价各消耗 1 次；提交后在桌代表确认前可修改报价 <b>${t.maxRevisionsPerOffer ?? 1}</b> 次。</li>
     <li>报价须为 10 元整数倍且不超过最高档；桌代表确认后本次报价锁定，不能再改。</li>
     <li>累计开满 <b>${earlyNeed}</b> 箱后，桌代表可提前开箱直接结算。</li>`
@@ -416,7 +418,7 @@ $('submit').addEventListener('click', () => {
   }
   const callMode = t.stage === 'opening' && !stageCalled(t) && !editing
   if (callMode) {
-    if ((t.offerLeft ?? 0) <= 0) return flash('本轮报价次数已用完，下一次开箱后可重新报价', true)
+    if ((t.offerLeft ?? 0) <= 0) return flash('本轮报价次数已用完，开下一个箱子后可重新报价', true)
     return callStop()
   }
   submitOffer()
@@ -453,14 +455,14 @@ async function callStop() {
   if ((t.openedCount ?? 0) < firstNeed()) {
     return flash(`需先开满前 ${firstNeed()} 个箱子才能叫停报价（已开 ${t.openedCount ?? 0} 箱）`, true)
   }
-  if ((t.offerLeft ?? 0) <= 0) return flash('本轮报价次数已用完，下一次开箱后可重新报价', true)
+  if ((t.offerLeft ?? 0) <= 0) return flash('本轮报价次数已用完，开下一个箱子后可重新报价', true)
   stopLoading = true
   submitting = true
   render()
   try {
     await api('/api/banker/request-offer', { tableNo: S.currentTableNo })
     if (navigator.vibrate) navigator.vibrate([15, 30, 15])
-    flash(`已叫停开箱，请在 ${S.quoteSec ?? 15} 秒内报出价格`, false, 2600)
+    flash(`已叫停开箱，请在 ${S.quoteSec ?? 30} 秒内报出价格`, false, 2600)
     editing = false
     replaceOnNext = false
     // v1.3.2：保留已回填的 AI 建议金额，叫停后可直接提交

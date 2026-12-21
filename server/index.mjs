@@ -1018,7 +1018,7 @@ const server = http.createServer(async (req, res) => {
         maxRevisionsPerOffer: s.config.maxRevisionsPerOffer ?? 1,
         aiRevealSec: s.config.aiRevealSec ?? 5,
         aiReturnSec: s.config.aiReturnSec ?? 15,
-        quoteSec: s.config.quoteSec ?? 15,
+        quoteSec: s.config.quoteSec ?? 30,
         serverNow: Date.now(),
         table: {
           no: t.no,
@@ -1402,7 +1402,7 @@ const server = http.createServer(async (req, res) => {
           earlyOpenAfter: Number(body.earlyOpenAfter ?? 5),
           offerLimit: Number(body.offerLimit ?? 2),
           maxRevisionsPerOffer: Number(body.maxRevisionsPerOffer ?? 1),
-          quoteSec: Number(body.quoteSec ?? 15),
+          quoteSec: Number(body.quoteSec ?? 30),
           reopenPerVersion: Number(body.reopenPerVersion ?? 1),
           screenIdleMin: Number(body.screenIdleMin ?? 10),
           aiRevealSec: Number(body.aiRevealSec ?? 5),
@@ -1801,14 +1801,14 @@ server.on('upgrade', (req, socket, head) => {
 
 /* -------------------------------- 定时校正 -------------------------------- */
 
-/** 银行家报价限时：点「我要报价」后超过 quoteSec（默认 15 秒）未提交，自动恢复开箱 */
+/** 银行家报价限时：点「我要报价」后超过 quoteSec（默认 30 秒）未提交，自动恢复开箱 */
 setInterval(() => {
   const s = store.state
   if (!s || !Array.isArray(s.tables)) return
   const now = Date.now()
   for (const t of s.tables) {
     if (t.stage === 'called' && t.callStop?.active && t.callStop.deadlineAt && now >= t.callStop.deadlineAt) {
-      const sec = s.config?.quoteSec ?? 15
+      const sec = s.config?.quoteSec ?? 30
       store.commit(
         { type: 'call_stop_cancel', tableNo: t.no, reason: 'timeout' },
         { actor: 'auto', detail: `银行家 ${sec} 秒内未报出价格，自动恢复开箱并消耗 1 次本轮报价次数` }

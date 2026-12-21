@@ -701,7 +701,7 @@ body[data-state="waiting"] .submit { display: none; }
   body.bank .submit { height: 44px; margin-top: 7px; }
 }
 @media (min-height: 760px) {
-  body.emp .grid { grid-template-columns: repeat(3, 1fr); }
+  body.emp .grid { grid-template-columns: repeat(4, 1fr); }
 }
 @media (min-height: 880px) {
   :root {

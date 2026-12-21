@@ -45,8 +45,8 @@ export const DEFAULT_CONFIG = {
   offerLimit: 2,
   /** 每次报价可改价次数上限：默认 1，可配 0–3；0 表示隐藏改价入口 */
   maxRevisionsPerOffer: 1,
-  /** 银行家点「我要报价」后必须报出价格的限时（秒），默认 15；超时自动恢复开箱 */
-  quoteSec: 15,
+  /** 银行家点「我要报价」后必须报出价格的限时（秒），默认 30；超时自动恢复开箱 */
+  quoteSec: 30,
   /** AI 计算过程停留时长（秒），默认 5；结论出现前的倒计时 */
   aiRevealSec: 5,
   /** AI 结论展示完自动回主大屏的停留时长（秒），默认 15 */
@@ -113,7 +113,11 @@ export function normalizeConfig(patch = {}) {
       3,
       Math.max(0, Math.round(patch.maxRevisionsPerOffer ?? DEFAULT_CONFIG.maxRevisionsPerOffer))
     ),
-    quoteSec: Math.min(60, Math.max(5, Math.round(patch.quoteSec ?? DEFAULT_CONFIG.quoteSec))),
+    // 旧场次默认的 15 秒统一迁移为新的 30 秒默认值；自定义的其他秒数保留
+    quoteSec: Math.min(
+      60,
+      Math.max(5, Math.round(Number(patch.quoteSec ?? DEFAULT_CONFIG.quoteSec) === 15 ? DEFAULT_CONFIG.quoteSec : (patch.quoteSec ?? DEFAULT_CONFIG.quoteSec)))
+    ),
     aiRevealSec: Math.min(60, Math.max(3, Math.round(patch.aiRevealSec ?? DEFAULT_CONFIG.aiRevealSec))),
     aiReturnSec: Math.min(120, Math.max(3, Math.round(patch.aiReturnSec ?? DEFAULT_CONFIG.aiReturnSec))),
     screenIdleMin: Math.min(60, Math.max(1, Math.round(patch.screenIdleMin ?? DEFAULT_CONFIG.screenIdleMin))),
@@ -437,21 +441,74 @@ export function referenceRange(table) {
  * 建议价与区间均按 10 元整数倍，且不超过当前最大箱金额。
  */
 export function bankerHint(table) {
-  const r = referenceRange(table)
-  // 上限取「未开箱金额里的最大值」，建议价不会超过桌上还剩的最高档
-  const max = Math.max(...remainingAmounts(table), 1000)
-  const cap = Math.max(1000, Math.floor(max / 1000) * 1000)
+  const amounts = remainingAmounts(table)
+  const n = Math.max(1, amounts.length)
+  const sum = amounts.reduce((a, b) => a + b, 0)
+  const mean = sum / n
+  const min = amounts[0] ?? 0
+  const max = amounts[amounts.length - 1] ?? 0
+  const variance = amounts.reduce((acc, a) => acc + (a - mean) ** 2, 0) / n
+  const sd = Math.sqrt(variance)
+  const cv = mean > 0 ? sd / mean : 0
+  const yuan = (v) => Math.round(v / 100)
+  // 报价与全部金额统一按 10 元（1000 分）取整，且不超过剩余最高箱金额
+  const cap = Math.max(1000, Math.floor(Math.max(max, 1000) / 1000) * 1000)
   const round10 = (v) => Math.min(cap, Math.max(1000, Math.round(v / 1000) * 1000))
-  const low = Math.min(round10(r.low), round10(r.high))
-  const high = Math.max(round10(r.low), round10(r.high))
-  let offer = round10((low + high) / 2)
-  if (offer < low) offer = low
-  if (offer > high) offer = high
+
+  // 员工接受概率模型：员工面对的是「初始箱在剩余未开箱中均匀分布」的期望值 mean。
+  // 剩余金额波动越大（cv 高），员工越偏好落袋为安，接受门槛相对越低；
+  // 波动越小，员工越倾向按期望值继续开箱，要求报价更接近 mean。
+  const threshold = Math.max(0.68, Math.min(0.92, 0.88 - Math.min(0.14, cv * 0.14)))
+  const slope = 11
+  const acceptProb = (x) => {
+    if (mean <= 0) return 0
+    const z = slope * (x / mean - threshold)
+    return 1 / (1 + Math.exp(-z))
+  }
+
+  // 银行家目标：最大化「成交后每桌期望收益 (mean − 报价) × 预估接受概率」
+  let offer = round10(mean * threshold)
+  let bestScore = -Infinity
+  for (let ratio = 0.45; ratio <= 1.04; ratio += 0.01) {
+    const x = round10(mean * ratio)
+    const score = (mean - x) * acceptProb(x)
+    if (score > bestScore) {
+      bestScore = score
+      offer = x
+    }
+  }
+  offer = Math.max(1000, Math.min(cap, offer))
+
+  const low = Math.min(offer, round10(mean * Math.max(0.45, threshold - 0.12)))
+  const high = Math.max(offer, round10(mean * Math.min(1.05, threshold + 0.14)))
+  const pAccept = acceptProb(offer)
+  const countAbove = amounts.filter((a) => a > offer).length
+  const countBelow = amounts.filter((a) => a < offer).length
+  const pAbove = countAbove / n
+  const pBelow = countBelow / n
+  const pct = (x) => Math.round(x * 100)
+  const offerRatio = mean > 0 ? offer / mean : 0
+  const advantage = pAbove > 0.5 ? '初始箱大概率高于报价，适合压价试探' : '初始箱大概率不高于报价，建议贴近均值稳妥成交'
+  const reason =
+    `剩余 ${n} 箱均值 ¥${yuan(mean)}（¥${yuan(min)}–¥${yuan(max)}），初始箱高于报价概率 ${pct(pAbove)}%、低于 ${pct(pBelow)}%。` +
+    `建议报 ¥${yuan(offer)}（约均值 ${pct(offerRatio)}%，预估接受率 ${pct(pAccept)}%，${advantage}）；稳妥价 ¥${yuan(high)}，试探价 ¥${yuan(low)}。`
+
   return {
     offer,
     low,
     high,
-    reason: `剩余 ${r.remainingCount} 箱均值约 ¥${Math.round(r.mean / 100)}，建议在 ¥${low / 100}–¥${high / 100} 之间出价，先用 ¥${offer / 100} 试探。`
+    reason,
+    remainingCount: n,
+    mean: Math.round(mean),
+    min,
+    max,
+    sd: Math.round(sd),
+    cv: Math.round(cv * 1000) / 1000,
+    offerRatio: Math.round(offerRatio * 1000) / 1000,
+    pAccept: Math.round(pAccept * 1000) / 1000,
+    pAbove: Math.round(pAbove * 1000) / 1000,
+    pBelow: Math.round(pBelow * 1000) / 1000,
+    expectedProfit: Math.round(mean - offer)
   }
 }
 
@@ -695,6 +752,8 @@ export function applyEvent(state, event) {
       target.openedAt = at
       if (Number.isFinite(event.amount)) target.amount = event.amount
       if (!r.openedNos.includes(target.no)) r.openedNos.push(target.no)
+      // 开下一个箱子后重新获得完整 2 次报价机会（拒绝成交后未开箱前不会刷新次数）
+      if (r.offer == null) r.offerCount = 0
       table.stage = 'opening'
       state.currentTableNo = table.no
       state.page = 'opening'
@@ -769,7 +828,7 @@ export function applyEvent(state, event) {
         return { ok: false, error: `需先开满前 ${needFirst} 个箱子才能报价（当前已开 ${openedCount(table)} 箱）` }
       }
       // 点「我要报价」后限时报价：超时后不再接受提交（定时任务会同时自动恢复开箱）
-      const quoteSec = config.quoteSec ?? 15
+      const quoteSec = config.quoteSec ?? 30
       if (table.stage === 'called' && table.callStop?.active && table.callStop.deadlineAt && at > table.callStop.deadlineAt) {
         return { ok: false, error: `报价超时（${quoteSec} 秒内需报出价格），已恢复开箱，请重新叫停报价` }
       }
@@ -781,7 +840,7 @@ export function applyEvent(state, event) {
       const roundOfferLimit = config.offerLimit ?? 2
       // 每轮开箱最多报价 N 次（默认 2 次，含改价）；新轮次自动重新计数，不再限制整桌总次数
       if (roundOfferUsed >= roundOfferLimit) {
-        return { ok: false, error: `本轮 ${roundOfferLimit} 次报价已用完，不再接受新报价（下一轮开箱可重新报价）` }
+        return { ok: false, error: `本轮 ${roundOfferLimit} 次报价已用完，开下一个箱子后才能重新报价` }
       }
 
       if (pending) {
@@ -913,10 +972,10 @@ export function applyEvent(state, event) {
       }
       // 本轮报价次数已用完时不允许叫停，避免叫停后无法提交报价
       if (offerLeft(table, config) <= 0) {
-        return { ok: false, error: `本轮 ${config.offerLimit ?? 2} 次报价已用完，不能再叫停` }
+        return { ok: false, error: `本轮 ${config.offerLimit ?? 2} 次报价已用完，开下一个箱子后才能再次叫停` }
       }
       if (state.page === 'ai') return { ok: false, error: 'AI 分析展示中，不能叫停' }
-      const quoteSec = config.quoteSec ?? 15
+      const quoteSec = config.quoteSec ?? 30
       table.callStop = {
         active: true,
         at,
@@ -977,11 +1036,15 @@ export function applyEvent(state, event) {
       if (table.stage === 'decided' && table.decision === 'deal') {
         return { ok: false, error: '桌代表已确认成交，请先完成结算' }
       }
+      const prevOfferUsed = r.offerCount ?? r.offerHistory?.length ?? 0
       r.status = 'archived'
       r.archivedAt = at
       table.decision = null
       table.roundNo += 1
-      ensureRound(table, table.roundNo, config)
+      const nextRound = ensureRound(table, table.roundNo, config)
+      // 拒绝成交后，未开下一个箱子前不刷新报价次数：把本轮已用次数结转到新报价片段，
+      // 只有后续真正开箱（case_opened）后才重新获得完整 2 次报价机会。
+      nextRound.offerCount = Math.min(config.offerLimit ?? 2, prevOfferUsed)
       table.stage = 'opening'
       state.page = 'opening'
       state.decisionReturnAt = 0
@@ -1229,7 +1292,7 @@ export function adminSession(state) {
       aiReturnSec: c.aiReturnSec ?? 15,
       screenIdleMin: c.screenIdleMin ?? 10,
       reopenPerVersion: c.reopenPerVersion ?? 1,
-      quoteSec: c.quoteSec ?? 15
+      quoteSec: c.quoteSec ?? 30
     },
     /** 大屏操作模式（v1.2.4）：默认开启，后台可关，空闲阈值到期自动关闭 */
     screenControl: {
@@ -1374,7 +1437,7 @@ export function tableView(state, tableNo) {
       callStopped: !!t.callStop?.active,
       callStopAt: t.callStop?.at ?? 0,
       callStopDeadlineAt: t.callStop?.deadlineAt ?? 0,
-      quoteSec: state.config.quoteSec ?? 15,
+      quoteSec: state.config.quoteSec ?? 30,
       remainingCount: t.cases.filter((c) => c.status !== 'opened').length,
       /** 员工端顶部宝箱展示：本桌已开出的宝箱（按开箱顺序，金额均已公开） */
       openedCases: openedCasesPublic(t),

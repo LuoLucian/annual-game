@@ -26,7 +26,7 @@
 .ai-reco .ar-s { margin-top: 2px; font-size: var(--fs-small); color: var(--ivory-2); }
 .ai-reco p { margin: 4px 0 0; font-size: var(--fs-small); color: var(--muted); line-height: 1.5; }
 
-/* 报价倒计时：紧凑单行，避免叫停后页面超出屏幕，15 秒限时 */
+/* 报价倒计时：紧凑单行，避免叫停后页面超出屏幕，默认 30 秒限时 */
 .quote-clock { margin-top: 8px; padding: 7px 10px 8px; border: 1px solid rgba(240, 201, 122, 0.32); background: linear-gradient(120deg, rgba(240, 201, 122, 0.12), rgba(120, 16, 28, 0.2)); }
 .quote-clock[hidden] { display: none; }
 .qc-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -50,15 +50,15 @@
 .quote-clock.paused .qc-bar i { opacity: 0; }
 @keyframes qcPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 77, 95, 0); } 50% { box-shadow: 0 0 0 3px rgba(255, 77, 95, 0.16); } }
 
-/* AI 提示结果：常驻在 AI 按钮原位，显示建议报价 + 参考区间 */
+/* AI 提示结果：常驻在 AI 按钮原位，显示建议报价 + 参考区间 + 文字辅助决策 */
 .ai-result {
   margin-top: var(--gap-m);
   min-height: 46px;
-  padding: 6px 10px;
-  display: flex;
+  padding: 6px 10px 7px;
+  display: grid;
+  grid-template-columns: auto 1fr;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  gap: 2px 10px;
   border: 1px solid rgba(214, 176, 116, 0.58);
   background: linear-gradient(90deg, rgba(214, 176, 116, 0.16), rgba(214, 176, 116, 0.04) 58%, rgba(0, 0, 0, 0.16));
   box-shadow: inset 0 1px 0 rgba(255, 236, 206, 0.14), 0 6px 16px rgba(0, 0, 0, 0.16);
@@ -69,7 +69,38 @@
 .ai-result .air-offer { font-family: var(--serif); font-size: 20px; line-height: 1.05; font-weight: 600; color: var(--gold-hi); letter-spacing: 0.01em; white-space: nowrap; }
 .ai-result .air-range { text-align: right; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .ai-result .air-range b { font-family: var(--serif); font-size: calc(var(--fs-body) * 1.08); line-height: 1.15; font-weight: 600; color: var(--ivory); letter-spacing: 0.01em; white-space: nowrap; }
+.ai-result .air-reason {
+  grid-column: 1 / -1;
+  margin: 2px 0 0;
+  font-size: 10.5px;
+  line-height: 1.45;
+  letter-spacing: 0.1px;
+  color: var(--ink-2);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
 .ai-hint[hidden] { display: none; }
+
+/* 叫停报价 + 已用 AI 时进一步压缩，保证倒计时、AI 文字、键盘与提交按钮都在一屏内 */
+body.bank .app[data-called="1"][data-hint="1"] .amts { padding-top: 6px; }
+body.bank .app[data-called="1"][data-hint="1"] .amts .sec-head { margin-bottom: 3px; }
+body.bank .app[data-called="1"][data-hint="1"] .cell { height: clamp(24px, 3.3vh, 30px); }
+body.bank .app[data-called="1"][data-hint="1"] .quote { padding-top: 8px; }
+body.bank .app[data-called="1"][data-hint="1"] .qbox { padding-bottom: 2px; }
+body.bank .app[data-called="1"][data-hint="1"] .qbox b { font-size: clamp(26px, 4.2vh, 40px); }
+body.bank .app[data-called="1"][data-hint="1"] .ai-result { margin-top: 6px; }
+body.bank .app[data-called="1"][data-hint="1"] .pad { margin-top: 6px; gap: 5px; }
+body.bank .app[data-called="1"][data-hint="1"] .pad .key { height: clamp(34px, 4.7vh, 42px); }
+body.bank .app[data-called="1"][data-hint="1"] .submit { margin-top: 6px; }
+@media (max-height: 820px) {
+  body.bank .app[data-called="1"] .cell { height: clamp(26px, 3.7vh, 36px); }
+  body.bank .app[data-called="1"] .pad .key { height: clamp(36px, 4.8vh, 44px); }
+  body.bank .app[data-called="1"][data-hint="1"] .cell { height: clamp(22px, 3.1vh, 26px); }
+  body.bank .app[data-called="1"][data-hint="1"] .pad .key { height: clamp(32px, 4.4vh, 38px); }
+  body.bank .app[data-called="1"][data-hint="1"] .ai-result .air-reason { -webkit-line-clamp: 2; }
+}
 
 /* 叫停阶段压缩布局：让倒计时、剩余金额、键盘与提交按钮一屏放下 */
 body.bank .app { overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }

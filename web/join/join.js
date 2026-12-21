@@ -306,7 +306,6 @@ function tiersCard() {
   const tiers = (view?.table?.tiers ?? []).slice().sort((a, b) => a.amount - b.amount)
   if (!tiers.length) return ''
   const alive = tiers.filter((t) => !t.out)
-  const leftSum = alive.reduce((sum, t) => sum + t.amount, 0)
   return `
     <section class="amts">
       <div class="sec-head amts-head">
@@ -314,7 +313,6 @@ function tiersCard() {
           <span class="eyebrow">剩余金额</span>
           <span class="amts-sub">${alive.length} / ${tiers.length} 档未开出</span>
         </div>
-        <div class="amts-sum"><span>剩余合计</span><b>¥${fmtYuan(leftSum)}</b></div>
       </div>
       <div class="grid">
         ${tiers
@@ -721,6 +719,7 @@ function render() {
   hdNameEl.textContent = '员工桌'
   hdProgEl.textContent = t ? `已开 ${t.openedCount ?? 0} / ${t.openTotal ?? 11} 箱` : '连接中'
   document.body.dataset.state = 'unvoted'
+  document.body.dataset.view = ''
 
   if (fatal) {
     viewEl.innerHTML = `
@@ -763,6 +762,7 @@ function render() {
 
   if (t.stage === 'settled') {
     document.body.dataset.state = 'locked'
+    document.body.dataset.view = 'result'
     viewEl.innerHTML = resultView()
     playCoinFx(t.settle?.employeePrize ?? 0)
     return
@@ -785,11 +785,13 @@ function render() {
   }
 
   if (t.stage === 'opening') {
+    document.body.dataset.view = 'opening'
     viewEl.innerHTML = openingView()
     return
   }
 
   if (t.stage === 'called') {
+    document.body.dataset.view = 'called'
     viewEl.innerHTML = calledView()
     return
   }
@@ -798,6 +800,7 @@ function render() {
     const locked = !!myChoice && myVersion === (t.offerVersion ?? null)
     const pick = picked && picked.round === t.roundNo && picked.version === (t.offerVersion ?? null) ? picked.choice : null
     document.body.dataset.state = locked ? 'locked' : pick ? 'voted' : 'unvoted'
+    document.body.dataset.view = 'vote'
     viewEl.innerHTML = voteView()
     return
   }
