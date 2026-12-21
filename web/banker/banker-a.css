@@ -14,6 +14,34 @@
 }
 .icon-btn:active { background: rgba(201, 160, 99, 0.12); }
 
+/* 顶部叫停按钮：打断大屏开箱，不占用下方报价区 */
+.call-btn {
+  flex: 0 0 auto;
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  width: 100%;
+  min-height: clamp(44px, 6.3vh, 56px);
+  margin-top: var(--gap-m);
+  border: 1px solid rgba(240, 214, 166, 0.78);
+  background: linear-gradient(120deg, rgba(127, 24, 24, 0.92), rgba(80, 15, 14, 0.95));
+  color: var(--gold-hi);
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 236, 206, 0.18);
+  transition: border-color 0.18s, filter 0.18s, transform 0.12s;
+}
+.call-btn[hidden] { display: none; }
+.call-btn .cb-main {
+  font-family: var(--serif); font-size: calc(var(--fs-btn) * 1.08); font-weight: 700; letter-spacing: 0.18em;
+}
+.call-btn .cb-sub {
+  font-size: var(--fs-small); letter-spacing: 0.1em; color: var(--ivory-2); opacity: 0.82;
+}
+.call-btn:hover:not(:disabled) { border-color: var(--gold-hi); filter: brightness(1.08); }
+.call-btn:active:not(:disabled) { transform: translateY(1px); }
+.call-btn:disabled { opacity: 0.5; cursor: default; }
+.call-btn + .bcard { margin-top: var(--gap-s); }
+body.bank .app[data-hint="1"] .call-btn { margin-top: 6px; min-height: 40px; }
+body.bank .app[data-hint="1"] .call-btn .cb-sub { display: none; }
+
 /* AI 结论：收进规则抽屉，主界面保持 A 稿一屏布局 */
 .ai-reco {
   margin-bottom: 8px;

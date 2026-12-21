@@ -1256,6 +1256,13 @@
 .so-sub { margin-top: 22px; font-size: 16px; letter-spacing: 1.5px; line-height: 1.55; color: var(--ink-2); max-width: 92%; }
 .so-card.offer .so-sub { color: rgba(206, 255, 238, .74); }
 .so-card.case .so-sub { color: rgba(255, 220, 223, .74); }
+/* 明确区分本桌获得的金额：获得方高亮，未获得方弱化 */
+.so-card.offer.won {
+  box-shadow: 0 26px 76px rgba(0, 0, 0, .44), 0 0 72px rgba(46, 211, 154, .3), inset 0 1px 0 rgba(170, 255, 226, .28), 0 0 0 2px rgba(124, 240, 193, .32);
+}
+.so-card.case.lost { opacity: .62; filter: saturate(.62); }
+.so-card.case.lost .so-v { text-shadow: 0 8px 22px rgba(0, 0, 0, .45); }
+.so-badge.win { box-shadow: 0 4px 18px rgba(46, 211, 154, .4), 0 0 0 1px rgba(255, 255, 255, .28) inset; }
 
 .so-mid { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; }
 .so-vs {
@@ -1300,7 +1307,13 @@
   box-shadow: 0 6px 18px rgba(0, 0, 0, .32);
 }
 .settle-single.nodeal .ss-tag { color: #fff; background: linear-gradient(120deg, #ff6c7b, #c31c30); }
-.ss-k { margin-top: 20px; font-size: 18px; letter-spacing: 6px; color: var(--gold-300); }
+.ss-win {
+  margin-top: 14px; padding: 6px 20px; border-radius: 999px;
+  font-size: 16px; font-weight: 700; letter-spacing: 3px; color: #2a1304;
+  background: linear-gradient(120deg, #ffe1b8, #f0c97a 58%, #d59c48);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .28), 0 0 22px rgba(240, 201, 122, .22);
+}
+.ss-k { margin-top: 12px; font-size: 18px; letter-spacing: 6px; color: var(--gold-300); }
 .ss-v {
   display: flex; align-items: baseline; justify-content: center; gap: 4px; margin-top: 12px;
   font-family: var(--f-num); font-size: clamp(86px, 14vh, 150px); font-weight: 800; line-height: 1;
@@ -1321,6 +1334,9 @@
 .slo-item span { font-size: 13px; letter-spacing: 1.5px; color: var(--ink-3); }
 .slo-item b { font-family: var(--f-num); font-size: 23px; font-weight: 700; line-height: 1; color: #9bf7d5; }
 .slo-item.case b { color: #ffe4e6; }
+.slo-item.offer.lost { opacity: .58; }
+.slo-item.offer.lost b { color: var(--ink-3); text-decoration: line-through; text-decoration-color: rgba(255, 140, 150, .55); }
+.slo-item.case.won b { color: #9bf7d5; text-shadow: 0 0 18px rgba(155, 247, 213, .3); }
 .slo-vs {
   padding: 3px 9px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .16);
   font-size: 12px; font-weight: 700; letter-spacing: 1px; color: var(--ink-3);

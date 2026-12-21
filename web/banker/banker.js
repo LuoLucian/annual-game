@@ -40,6 +40,12 @@ async function load() {
   try {
     S = await api('/api/banker/state')
     syncQuoteDeadline()
+    // 每次进入叫停报价阶段，报价输入初始化为 0，方便直接重新输入
+    if (S.table.stage === 'called' && lastStage !== 'called') {
+      draft = 0
+      editing = false
+      replaceOnNext = false
+    }
     // 叫停后超时/被取消，服务端会自动恢复开箱，这里给银行家明确提示
     if (lastStage === 'called' && S.table.stage === 'opening' && !S.table.callStopped) {
       if (S.table.callStopCancelReason === 'timeout') {
@@ -237,23 +243,23 @@ function render() {
     b.disabled = state !== 'open' || submitting || calledExpired
   })
 
-  // 主按钮：open 时按阶段显示「我要报价（叫停）」或「提交报价」
+  // 顶部叫停按钮：开箱阶段用于打断大屏开箱；叫停后隐藏，不占用下方报价区
+  const callMode = state === 'open' && t.stage === 'opening' && !stageCalled(t) && !editing
+  const callBtn = $('callStopBtn')
+  callBtn.hidden = !callMode
+  if (callMode) {
+    callBtn.disabled = submitting || (t.offerLeft ?? 0) <= 0
+    $('callStopMain').textContent = submitting ? '正在叫停…' : '我要报价'
+  }
+
+  // 底部提交按钮：仅在叫停后的报价/改价阶段显示
   const submit = $('submit')
   const qfoot = $('qfoot')
-  submit.hidden = state !== 'open'
+  submit.hidden = state !== 'open' || callMode
   qfoot.hidden = state !== 'submitted'
-  if (state === 'open') {
-    const callMode = t.stage === 'opening' && !stageCalled(t) && !editing
-    submit.textContent = callMode
-      ? submitting
-        ? '正在叫停…'
-        : '我要报价'
-      : submitting
-        ? '提交中…'
-        : editing
-          ? '保存报价'
-          : '提交报价'
-    submit.disabled = submitting || calledExpired || (callMode ? (t.offerLeft ?? 0) <= 0 : value <= 0)
+  if (state === 'open' && !callMode) {
+    submit.textContent = submitting ? '提交中…' : editing ? '保存报价' : '提交报价'
+    submit.disabled = submitting || calledExpired || value <= 0
   }
   if (state === 'submitted') {
     const canMod = canRevise(t)
@@ -433,6 +439,11 @@ $('modify').addEventListener('click', () => {
   render()
 })
 
+$('callStopBtn').addEventListener('click', () => {
+  if (!S || submitting || state !== 'open') return
+  callStop()
+})
+
 $('ai').addEventListener('click', () => useHint())
 $('btnRules').addEventListener('click', () => openSheet(true))
 $('btnCloseSheet').addEventListener('click', () => openSheet(false))
@@ -458,14 +469,17 @@ async function callStop() {
   if ((t.offerLeft ?? 0) <= 0) return flash('本轮报价次数已用完，开下一个箱子后可重新报价', true)
   stopLoading = true
   submitting = true
+  draft = 0
+  editing = false
+  replaceOnNext = false
   render()
   try {
     await api('/api/banker/request-offer', { tableNo: S.currentTableNo })
     if (navigator.vibrate) navigator.vibrate([15, 30, 15])
     flash(`已叫停开箱，请在 ${S.quoteSec ?? 30} 秒内报出价格`, false, 2600)
+    draft = 0
     editing = false
     replaceOnNext = false
-    // v1.3.2：保留已回填的 AI 建议金额，叫停后可直接提交
     await load()
   } catch (err) {
     flash(err.message || '叫停没成功，请再试一次', true)

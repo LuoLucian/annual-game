@@ -43,6 +43,24 @@ const diffSummary = computed(() => {
   if (d < 0) return `成交价比初始箱低 ¥${fmtAmount(-d)} · 整桌相对少拿`
   return '成交价与初始箱持平'
 })
+/** 银行家端信息：奖金池变化与来源 */
+const poolDelta = computed(() => st.value?.bankerDelta ?? st.value?.poolDelta ?? 0)
+const poolDeltaClass = computed(() =>
+  poolDelta.value > 0 ? 'pos' : poolDelta.value < 0 ? 'neg' : ''
+)
+const bankerNote = computed(() => {
+  const s = st.value
+  if (!s) return ''
+  if (s.poolDeltaSource === 'deal_diff') {
+    const raw = s.poolDeltaRaw ?? 0
+    if (raw >= 0) return `成交差价：初始箱比成交价高 ¥${fmtAmount(raw)}，补入银行家奖金池`
+    return `成交差价：成交价高于初始箱 ¥${fmtAmount(-raw)}，由银行家奖金池补足${s.clamp === 'bottom' ? '（已触底）' : ''}`
+  }
+  if (s.poolDeltaSource === 'forfeited_offer') {
+    return `最后报价高于初始箱 ¥${fmtAmount(s.forfeitedDelta ?? s.poolDeltaRaw ?? 0)}，差额计入银行家奖金池`
+  }
+  return '本桌未改变银行家奖金池'
+})
 
 /** 结算入场：先播放开启初始箱动画，再揭晓金额并切入对比/奖金画面 */
 const reduceMotion =
@@ -117,13 +135,13 @@ onUnmounted(clearIntroTimers)
     <div v-if="st && introPhase === 'done'" class="settle-layout settle-simple settle-reveal">
       <!-- 成交：成交金额 vs 初始箱金额，强对比大数字 -->
       <div v-if="isDeal" class="settle-faceoff">
-        <div class="so-card offer">
+        <div class="so-card offer won">
           <div class="so-top">
-            <span class="so-k">成 交 金 额</span>
-            <span class="so-badge">银行家报价</span>
+            <span class="so-k">本桌获得 · 成交金额</span>
+            <span class="so-badge win">✓ 银行家报价</span>
           </div>
           <div class="so-v"><span class="cur">¥</span>{{ fmtAmount(st.bankerOffer) }}</div>
-          <div class="so-sub">成交金额归整桌所有，由本桌全体员工共同分配</div>
+          <div class="so-sub">本桌选择成交，按银行家报价发放奖金；成交金额归整桌所有，由本桌全体员工共同分配</div>
         </div>
 
         <div class="so-mid">
@@ -135,13 +153,13 @@ onUnmounted(clearIntroTimers)
           <span class="so-diff-note" :class="diffClass">{{ diffSummary }}</span>
         </div>
 
-        <div class="so-card case">
+        <div class="so-card case lost">
           <div class="so-top">
-            <span class="so-k">初 始 箱 金 额</span>
-            <span class="so-badge">#{{ pad2(st.initialNo) }} 揭晓 · 未领取</span>
+            <span class="so-k">初始箱金额</span>
+            <span class="so-badge">✕ 未获得 · 未领取</span>
           </div>
           <div class="so-v"><span class="cur">¥</span>{{ fmtAmount(st.caseAmount) }}</div>
-          <div class="so-sub">员工一开始选中的初始箱里装的钱；本桌选择成交后仅用于对照，不作为奖金发放</div>
+          <div class="so-sub">#{{ pad2(st.initialNo) }} 初始箱里装的钱；本桌选择成交后仅用于对照，不作为奖金发放</div>
         </div>
       </div>
 
@@ -150,6 +168,7 @@ onUnmounted(clearIntroTimers)
         <div class="ss-tag">
           {{ early ? '✓ 提前开箱' : autoFinal ? '✓ 11 箱开满 · 自动终局' : '✕ 继续开箱' }}
         </div>
+        <div class="ss-win">✓ 本 桌 获 得  ·  初 始 箱 金 额</div>
         <div class="ss-k">员 工 桌 奖 金</div>
         <div class="ss-v"><span class="cur">¥</span>{{ fmtAmount(st.employeePrize) }}</div>
         <div class="ss-sub">
@@ -168,12 +187,12 @@ onUnmounted(clearIntroTimers)
       <!-- 未成交/开初始箱：与银行家最后一次报价比较 -->
       <div v-if="!isDeal && (st.bankerOffer ?? 0) > 0" class="settle-lastoffer">
         <div class="slo-pair">
-          <div class="slo-item offer">
-            <span>银行家最后一次报价</span><b>¥{{ fmtAmount(st.bankerOffer) }}</b>
+          <div class="slo-item offer lost">
+            <span>银行家最后一次报价（未获得）</span><b>¥{{ fmtAmount(st.bankerOffer) }}</b>
           </div>
           <span class="slo-vs">VS</span>
-          <div class="slo-item case">
-            <span>初始箱金额</span><b>¥{{ fmtAmount(st.caseAmount) }}</b>
+          <div class="slo-item case won">
+            <span>初始箱金额（本桌获得）</span><b>¥{{ fmtAmount(st.caseAmount) }}</b>
           </div>
         </div>
         <div class="slo-note" :class="st.caseAmount >= st.bankerOffer ? 'pos' : 'neg'">
@@ -187,6 +206,20 @@ onUnmounted(clearIntroTimers)
             开箱金额低于最后报价 ¥{{ fmtAmount(st.bankerOffer - st.caseAmount) }} · 差额计入银行家奖金池
           </template>
         </div>
+      </div>
+
+      <!-- 银行家端结算信息 -->
+      <div class="settle-bankline">
+        <div class="sb-item">
+          <span>银行家奖金池</span><b>¥{{ fmtAmount(st.poolAfter ?? 0) }}</b>
+        </div>
+        <div class="sb-item">
+          <span>本桌变化</span><b :class="poolDeltaClass">{{ fmtSignedMoney(poolDelta) }}</b>
+        </div>
+        <div v-if="(st.bankerOffer ?? 0) > 0" class="sb-item">
+          <span>银行家报价</span><b>¥{{ fmtAmount(st.bankerOffer) }}</b>
+        </div>
+        <div class="sb-note">{{ bankerNote }}</div>
       </div>
 
       <div class="next-hint">
