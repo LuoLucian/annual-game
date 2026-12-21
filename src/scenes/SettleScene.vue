@@ -142,7 +142,7 @@ onUnmounted(clearIntroTimers)
 
     <div v-if="st && introPhase === 'done'" class="settle-layout settle-simple settle-reveal">
       <!-- 最醒目地标明本桌最终拿到的金额及来源 -->
-      <div class="settle-award" :class="isDeal ? 'offer' : 'case'">
+      <div class="settle-award" :class="isDeal ? 'src-offer' : 'src-case'">
         <span class="sa-k">本桌最终获得</span>
         <span class="sa-src">{{ isDeal ? '来自银行家成交报价' : '来自初始箱金额' }}</span>
         <b>¥{{ fmtAmount(st.employeePrize) }}</b>
