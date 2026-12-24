@@ -128,10 +128,13 @@ export class GameStore {
 
   /** 回退最后一条事件：用 baseline + 剩余事件重放 */
   undo(actor = 'admin') {
-    // 设备入场等静默事件不占用「回退一步」，先跳过
-    while (this.events.length && this.events[this.events.length - 1].silent) this.events.pop()
-    if (!this.events.length) return { ok: false, error: '没有可回退的操作' }
-    const removed = this.events.pop()
+    // 只回退「一条」：自动结算、自动返回这类静默事件本身就是一次独立操作，
+    // 不能整串吃掉（否则结算后回退会连决策一起撤掉）。
+    // 只有设备入场这类纯登记事件不占用回退步数，且保留在事件流里不回退。
+    let idx = this.events.length - 1
+    while (idx >= 0 && this.events[idx].type === 'device_joined') idx -= 1
+    if (idx < 0) return { ok: false, error: '没有可回退的操作' }
+    const removed = this.events.splice(idx, 1)[0]
     const replay = clone(this.baseline)
     for (const e of this.events) {
       const r = applyEvent(replay, e)

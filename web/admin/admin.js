@@ -514,7 +514,8 @@ const handlers = {
     const t = currentTable()
     const need = S.session.config.earlyOpenAfter ?? 5
     const opened = t.cases.filter((c) => c.status === 'opened').length
-    if (t.stage !== 'opening' && t.stage !== 'offered') return toast('仅开箱或报价待决阶段可提前开箱', true)
+    if (t.stage !== 'opening' && t.stage !== 'offered' && t.stage !== 'called')
+      return toast('只能在开箱、叫停或报价待决阶段提前开箱', true)
     if (opened < need) return toast(`累计已开 ${opened} 箱，开满 ${need} 箱后才能提前开箱`, true)
     if (!t.initialNo) return toast('尚未选择初始箱', true)
     const r = currentRound(t)

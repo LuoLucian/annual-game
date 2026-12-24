@@ -432,25 +432,25 @@ export function applyEvent(state: SessionState, event: GameEvent): void {
     case 'vote_submitted':
     case 'vote_updated': {
       const r = currentRound(table)
-      // 服务端附带的权威计数先落盘：即使报价事件尚未到达，票数也不会丢
-      if (event.tallies) r.votes = { ...event.tallies }
+      // 服务端下发 tallies 时以它为唯一权威：快照会清空本地 ballots，
+      // 若再用本地 ballots 重算，票数会被打回 1
+      const authoritative = event.tallies
+      if (authoritative) r.votes = { deal: authoritative.deal, noDeal: authoritative.noDeal }
       if (r.status !== 'open') return
       if (event.offerVersion != null && Number(event.offerVersion) !== r.offerVersion) return
       if (event.voterId) {
         // 同一员工本轮只保留一个选择：改票覆盖原记录，不重复计数
         const ballots = (r.ballots ??= {})
         ballots[event.voterId] = { choice: event.choice, at, version: r.offerVersion }
-        let deal = 0
-        let noDeal = 0
-        Object.values(ballots).forEach((b) => (b.choice === 'deal' ? (deal += 1) : (noDeal += 1)))
-        r.votes = { deal, noDeal }
+        if (!authoritative) {
+          let deal = 0
+          let noDeal = 0
+          Object.values(ballots).forEach((b) => (b.choice === 'deal' ? (deal += 1) : (noDeal += 1)))
+          r.votes = { deal, noDeal }
+        }
         return
       }
-      if (event.tallies) {
-        // 服务端按员工标识去重后的权威计数
-        r.votes = { ...event.tallies }
-        return
-      }
+      if (authoritative) return
       if (event.choice === 'deal') r.votes.deal += 1
       else r.votes.noDeal += 1
       break

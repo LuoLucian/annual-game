@@ -386,18 +386,20 @@ function autoSettleDeal(tableNo) {
     { actor: 'auto', detail: `成交确认展示 5 秒结束，自动结算员工 ${tableNo} 桌`, silent: true }
   )
 }
-function scheduleDecisionReturn(tableNo) {
+function scheduleDecisionReturn(tableNo, remainMs = null) {
   clearDecisionTimer()
   const t0 = tableByNo(tableNo)
-  if (!t0) return
+  if (!t0 || t0.stage !== 'decided') return
   if (t0.decision === 'deal') {
+    const delay = remainMs == null ? DEAL_AUTO_SETTLE_MS : Math.max(0, remainMs)
     decisionTimer = setTimeout(() => {
       decisionTimer = null
       autoSettleDeal(tableNo)
-    }, DEAL_AUTO_SETTLE_MS)
+    }, delay)
     return
   }
   if (t0.decision !== 'no_deal') return
+  const delay = remainMs == null ? DECISION_RETURN_MS : Math.max(0, remainMs)
   decisionTimer = setTimeout(() => {
     decisionTimer = null
     const s = store.state
@@ -414,7 +416,19 @@ function scheduleDecisionReturn(tableNo) {
       { type: 'show_page', page: 'opening' },
       { actor: 'auto', detail: '决策结果展示结束，自动回到开箱页', silent: true }
     )
-  }, DECISION_RETURN_MS)
+  }, delay)
+}
+
+/* 重启恢复：服务在决策页被重启时，按持久化的 decisionReturnAt 重新挂上自动结算/自动返回，
+   否则大屏会永久停在决策页（成交不结算、不成交不回开箱） */
+function restoreDecisionTimer() {
+  const s = store.state
+  if (s.page !== 'decision') return
+  const t = tableByNo(s.currentTableNo)
+  if (!t || t.stage !== 'decided' || !t.decision) return
+  const deadline = Number(s.decisionReturnAt ?? 0)
+  const remain = deadline > 0 ? Math.max(0, deadline - Date.now()) : null
+  scheduleDecisionReturn(t.no, remain)
 }
 
 /* --------------------------------- 业务 --------------------------------- */
@@ -1765,12 +1779,26 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'POST' && p === '/api/admin/next-table') {
         const body = await readBody(req)
         const current = tableByNo(body.tableNo ?? s.currentTableNo)
-        const next = s.tables.find((t) => t.no !== current?.no && t.stage !== 'settled')
+        // 只挑「待开始」的桌：已开始但没打完的桌若被选中，commit 会失败，
+        // 过去会吞掉失败照常返回 ok，导致提示切换成功但实际只是当前桌被改走
+        const next = s.tables.find((t) => t.no !== current?.no && t.stage === 'waiting')
         if (!next) {
+          const unfinished = s.tables.filter((t) => t.no !== current?.no && t.stage !== 'settled')
+          if (unfinished.length) {
+            return fail(
+              res,
+              409,
+              `员工 ${unfinished.map((t) => t.no).join('、')} 桌已开始但未结算，请先打完或「重开本桌」`
+            )
+          }
           store.commit({ type: 'show_page', page: 'board' }, { actor: 'admin', detail: '全部桌已结算，切换总榜' })
           return ok(res, { done: true })
         }
-        store.commit({ type: 'table_started', tableNo: next.no }, { actor: 'admin', detail: `进入员工 ${next.no} 桌` })
+        const result = store.commit(
+          { type: 'table_started', tableNo: next.no },
+          { actor: 'admin', detail: `进入员工 ${next.no} 桌` }
+        )
+        if (!result.ok) return fail(res, 409, result.error ?? '切换下一桌失败')
         return ok(res, { tableNo: next.no })
       }
 
@@ -1982,6 +2010,8 @@ process.once('SIGINT', gracefulShutdown)
 server.listen(PORT, '0.0.0.0', () => {
   // 重启时若仍停在 AI 页，按持久化的 aiReturnAt 恢复自动返回计时
   scheduleAiReturn()
+  // 重启时若仍停在决策页，按持久化的 decisionReturnAt 恢复自动结算/自动返回
+  restoreDecisionTimer()
   const local = `http://localhost:${PORT}`
   const lanHost = process.env.LAN_HOST || (lanIp ? `${lanIp}:${PORT}` : `localhost:${PORT}`)
   const lan = `http://${lanHost}`

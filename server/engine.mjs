@@ -788,9 +788,10 @@ export function applyEvent(state, event) {
       return { ok: true }
     }
     case 'table_started': {
-      state.currentTableNo = table.no
+      // 先校验再改状态：提交失败时不能把当前桌静默切走
       if (table.stage === 'settled') return { ok: false, error: '本桌已结算，不能重新开始' }
       if (table.stage !== 'waiting') return { ok: false, error: '本桌已开始，如需重来请使用「重开本桌」' }
+      state.currentTableNo = table.no
       table.stage = 'selecting'
       state.page = 'select'
       return { ok: true }
