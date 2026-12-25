@@ -204,6 +204,22 @@ function onlineCount() {
   return n
 }
 
+/** 各桌已扫码人数（服务端权威值）：随名单类事件广播给大屏与后台 */
+function joinedCounts() {
+  const counts = {}
+  store.state.tables.forEach((t) => {
+    counts[t.no] = Object.keys(t.devices ?? {}).length
+  })
+  return counts
+}
+/** 会改变各桌已扫码人数的事件 */
+const ROSTER_EVENTS = new Set([
+  'device_joined',
+  'devices_cleared',
+  'device_move_resolved',
+  'table_reset'
+])
+
 /** v1.3.0：银行家端只收刷新信号，不下发投票 / 人数等任何可反推结果的事件 */
 function bankerSignal() {
   return { type: 'banker_refresh', tableNo: store.state.currentTableNo }
@@ -305,6 +321,9 @@ store.on((msg) => {
       const t = tableByNo(ev.tableNo)
       if (t) ev.voteBase = Object.keys(t.devices ?? {}).length
     }
+    // 任何会改变各桌名单的事件都带上全场人数（含换桌两端、清空登记、重开本桌），
+    // 大屏/后台按服务端人数直接刷新，不用等下一次全量快照
+    if (ev && ROSTER_EVENTS.has(ev.type)) ev.joinCounts = joinedCounts()
     broadcast(ev)
     // 结算类事件后再补一次全量快照：服务端 page 为权威值，
     // 彻底避免某个大屏漏收/重复处理事件后停在开箱页不进结算

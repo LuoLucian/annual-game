@@ -85,12 +85,20 @@ function renderAll() {
 
 function renderTableList() {
   const s = S.session
+  // 各桌已扫码人数：服务端 adminSession 的 joined 为准（含换桌后两端变化）
+  const total = s.tables.reduce((sum, t) => sum + (t.joined ?? 0), 0)
+  const cur = s.tables.find((t) => t.no === s.currentTableNo)
+  const sum = $('joinSummary')
+  if (sum) {
+    sum.innerHTML = `全场 <b>${total}</b> 人 · 当前桌 <b>${cur?.joined ?? 0}</b> 人`
+  }
   $('tableList').innerHTML = s.tables
     .map((t) => {
       const cls = t.no === s.currentTableNo ? 'now' : t.stage === 'settled' ? 'done' : ''
       const prize = t.settle ? money(t.settle.employeePrize) : ''
       return `<div class="item ${cls}" data-table="${t.no}">
         <span>员工 ${t.no} 桌</span>
+        <span class="jn">已扫码 <b>${t.joined ?? 0}</b> 人</span>
         <span class="st">${STAGE_LABEL[t.stage] ?? t.stage}${prize ? ` · ${prize}` : ''}</span>
       </div>`
     })

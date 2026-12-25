@@ -238,6 +238,18 @@ export function applyEvent(state: SessionState, event: GameEvent): void {
   }
 
   const table = tableOf(event.tableNo)
+
+  // 服务端随事件下发的各桌已扫码人数：换桌 / 清空登记 / 重开本桌后立即同步，不用等下一次快照
+  const joinCounts = (event as { joinCounts?: Record<string, number> }).joinCounts
+  if (joinCounts) {
+    state.tables.forEach((t) => {
+      const n = joinCounts[String(t.no)]
+      if (typeof n === 'number') {
+        t.voteBase = n
+        t.joined = n
+      }
+    })
+  }
   if (!table) return
 
   // 服务端在事件里带上最新扫码人数：大屏不用等下一次快照也能显示「已投 x / y 人」
