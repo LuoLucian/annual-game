@@ -702,6 +702,44 @@ export function recount(round) {
 }
 
 /**
+ * 换桌（设备转桌）：把一台手机从原桌名单移到目标桌。
+ * - 原桌未结算：移出名单（人数分母 -1），并撤销该设备在原桌当前轮次的票（票数同步 -1，旧票归档到 superseded）
+ * - 原桌已结算：保留原桌历史人数与票数（不改写已归档结果），仅更新设备归属与目标桌名单
+ * - 目标桌已结算：不允许转入（没有意义，且会污染已归档数据）
+ */
+function moveDevice(state, id, fromNo, toNo, at) {
+  const to = state.tables.find((t) => t.no === toNo)
+  if (!to) return { ok: false, error: '目标桌号不存在' }
+  const from = state.tables.find((t) => t.no === fromNo) ?? null
+  if (from && from.no === to.no) return { ok: false, error: '本机已在目标桌' }
+  if (to.stage === 'settled') return { ok: false, error: `员工 ${to.no} 桌已结算，不能转入` }
+  if (!state.deviceHome) state.deviceHome = {}
+
+  if (from && from.stage !== 'settled') {
+    if (from.devices) delete from.devices[id]
+    const r = currentRound(from)
+    if (r && r.ballots && r.ballots[id]) {
+      if (!Array.isArray(r.superseded)) r.superseded = []
+      r.superseded.push({
+        voterId: id,
+        choice: r.ballots[id].choice,
+        at: r.ballots[id].at,
+        version: r.offerVersion ?? 0,
+        reason: 'table_moved'
+      })
+      delete r.ballots[id]
+      r.votes = recount(r)
+    }
+  }
+
+  if (!to.devices) to.devices = {}
+  to.devices[id] = { firstAt: to.devices[id]?.firstAt ?? at, lastAt: at, movedFrom: from?.no ?? null }
+  state.deviceHome[id] = to.no
+  if (state.pendingMoves) delete state.pendingMoves[id]
+  return { ok: true }
+}
+
+/**
  * 唯一状态变更入口。返回 { ok, error }，失败时不改动状态。
  * 事件可携带 at（服务端时间戳），保证审计日志与回放可复现。
  */
@@ -780,7 +818,49 @@ export function applyEvent(state, event) {
           if (state.deviceHome[id] === table.no) delete state.deviceHome[id]
         })
       }
+      if (state.pendingMoves) {
+        Object.keys(state.pendingMoves).forEach((id) => {
+          if (state.pendingMoves[id].fromTableNo === table.no) delete state.pendingMoves[id]
+        })
+      }
       return { ok: true }
+    }
+    case 'device_move_requested': {
+      // 手机重扫了别桌二维码：登记一条待后台确认的换桌申请（tableNo = 原桌，toTableNo = 目标桌）
+      const id = String(event.deviceId ?? '').slice(0, 64)
+      if (!id) return { ok: false, error: '缺少设备标识' }
+      const to = state.tables.find((t) => t.no === Number(event.toTableNo))
+      if (!to) return { ok: false, error: '目标桌号不存在' }
+      if (to.stage === 'settled') return { ok: false, error: `员工 ${to.no} 桌已结算，不能转入` }
+      if (!state.deviceHome) state.deviceHome = {}
+      const owner = state.deviceHome[id] ?? table.no
+      if (owner === to.no) return { ok: true }
+      if (!state.pendingMoves) state.pendingMoves = {}
+      state.pendingMoves[id] = {
+        deviceId: id,
+        fromTableNo: owner,
+        toTableNo: to.no,
+        at,
+        by: event.by === 'admin' ? 'admin' : 'device'
+      }
+      return { ok: true }
+    }
+    case 'device_move_resolved': {
+      // 后台确认 / 忽略换桌申请；也支持后台直接指定设备转桌（带 fromTableNo）
+      const id = String(event.deviceId ?? '').slice(0, 64)
+      if (!id) return { ok: false, error: '缺少设备标识' }
+      const pending = state.pendingMoves?.[id] ?? null
+      const accept = event.accept !== false
+      const fromNo = Number(event.fromTableNo ?? pending?.fromTableNo ?? state.deviceHome?.[id] ?? 0)
+      const toNo = Number(event.toTableNo ?? pending?.toTableNo ?? 0)
+      if (!accept) {
+        if (!pending) return { ok: false, error: '没有待确认的换桌申请' }
+        delete state.pendingMoves[id]
+        return { ok: true }
+      }
+      if (!toNo) return { ok: false, error: '缺少目标桌号' }
+      if (!fromNo) return { ok: false, error: '该设备还没有加入任何桌' }
+      return moveDevice(state, id, fromNo, toNo, at)
     }
     case 'table_changed': {
       state.currentTableNo = table.no
@@ -800,6 +880,12 @@ export function applyEvent(state, event) {
       if (state.deviceHome) {
         Object.keys(state.deviceHome).forEach((id) => {
           if (state.deviceHome[id] === table.no) delete state.deviceHome[id]
+        })
+      }
+      if (state.pendingMoves) {
+        Object.keys(state.pendingMoves).forEach((id) => {
+          const p = state.pendingMoves[id]
+          if (p.fromTableNo === table.no || p.toTableNo === table.no) delete state.pendingMoves[id]
         })
       }
       const fresh = createTable(config, table.no, state.seed)
@@ -1375,7 +1461,7 @@ export function applyEvent(state, event) {
 /** 对外快照：隐藏初始箱与未开箱的真实金额，投票明细不下发大屏 */
 export function publicSession(state) {
   // 设备归属与「每桌人数」配置属于内部数据，不下发大屏
-  const { deviceHome, screenControlAt, screenControlExpiresAt, ...rest } = state
+  const { deviceHome, pendingMoves, screenControlAt, screenControlExpiresAt, ...rest } = state
   const { votersPerTable, totalBudget, ...config } = state.config
   // 空闲到期但自动关闭定时器还没落地的瞬间，也要按「已关闭」下发，避免角标还在但点不动
   const screenOn = screenControlActive(state)
@@ -1456,6 +1542,8 @@ export function adminSession(state) {
     seed: state.seed,
     createdAt: state.createdAt,
     updatedAt: state.updatedAt,
+    /** 待后台确认的换桌申请（设备重扫别桌二维码后产生） */
+    pendingMoves: Object.values(state.pendingMoves ?? {}).map((m) => ({ ...m })),
     config: {
       tableCount: c.tableCount,
       rounds: c.rounds,

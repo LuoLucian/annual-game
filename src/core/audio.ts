@@ -18,29 +18,62 @@ export const SFX_NOTE = '音效为合成占位（无外部素材），落点与�
 /**
  * 音效引擎：全部由 WebAudio 实时合成，避免现场缺素材。
  * 现场若拿到正式音效，把 play() 内对应分支换成 AudioBufferSourceNode 即可。
- * 浏览器要求先有用户手势才能出声，因此默认静音，需点击控制条「音效」开启。
+ * 浏览器要求先有用户手势才能出声：默认开启，但真正出声需要第一次点击 / 按键解锁，
+ * 解锁前的音效在 0.4 秒内会补播一次，之后自动保持 running。
  */
 class AudioEngine {
   private ctx: AudioContext | null = null
   private master: GainNode | null = null
-  enabled = false
+  enabled = true
 
-  async enable(): Promise<boolean> {
-    if (!this.ctx) {
-      const Ctor = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
-      if (!Ctor) return false
+  private ensureCtx() {
+    if (this.ctx) return this.ctx
+    const Ctor =
+      window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+    if (!Ctor) return null
+    try {
       this.ctx = new Ctor()
       this.master = this.ctx.createGain()
       this.master.gain.value = 0.5
       this.master.connect(this.ctx.destination)
+    } catch {
+      this.ctx = null
+      this.master = null
     }
-    if (this.ctx.state === 'suspended') await this.ctx.resume()
+    return this.ctx
+  }
+
+  /** 把 AudioContext 拉到 running（必须在用户手势里调用才会被浏览器允许） */
+  async resume(): Promise<boolean> {
+    const ctx = this.ensureCtx()
+    if (!ctx) return false
+    if (ctx.state !== 'running') {
+      try {
+        await ctx.resume()
+      } catch {
+        /* 手势外调用会被浏览器拒绝，等下一次手势 */
+      }
+    }
+    // resume() 后状态由浏览器异步更新，TS 的窄化类型读不到，这里按字符串比较
+    return (ctx.state as string) === 'running'
+  }
+
+  async enable(): Promise<boolean> {
     this.enabled = true
-    return true
+    return this.resume()
   }
 
   disable() {
     this.enabled = false
+  }
+
+  isEnabled() {
+    return this.enabled
+  }
+
+  /** 是否已经真正出声（用于界面提示「轻触屏幕开启音效」） */
+  isRunning(): boolean {
+    return !!this.ctx && this.ctx.state === 'running'
   }
 
   private get t() {
@@ -101,6 +134,22 @@ class AudioEngine {
   }
 
   play(id: SfxId, opts: { tier?: string; pan?: number } = {}) {
+    if (!this.enabled) return
+    const ctx = this.ensureCtx()
+    if (!ctx) return
+    if (ctx.state !== 'running') {
+      // 尚未解锁（或系统把 AudioContext 挂起）：等 resume 成功后补播这一次，
+      // 保证「用户第一次点击」的那一声也能听见；超过 0.4 秒的旧音效直接丢弃
+      const t0 = Date.now()
+      void this.resume().then((ok) => {
+        if (ok && this.enabled && Date.now() - t0 < 400) this.emit(id, opts)
+      })
+      return
+    }
+    this.emit(id, opts)
+  }
+
+  private emit(id: SfxId, opts: { tier?: string; pan?: number } = {}) {
     if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return
     switch (id) {
       case 'open':
@@ -188,3 +237,24 @@ class AudioEngine {
 }
 
 export const audio = new AudioEngine()
+
+/**
+ * 自动解锁：大屏现场无人点按钮也要能出声，因此任意点击 / 触摸 / 按键都顺手解除静音。
+ * 同时补上「锁屏、切后台、休眠」后 AudioContext 被系统挂起的恢复，否则后半场会突然没声。
+ */
+if (typeof window !== 'undefined') {
+  const wake = () => {
+    if (audio.isEnabled() && !audio.isRunning()) void audio.resume()
+  }
+  window.addEventListener('pointerdown', wake, { capture: true, passive: true })
+  window.addEventListener('touchstart', wake, { capture: true, passive: true })
+  window.addEventListener('click', wake, { capture: true, passive: true })
+  window.addEventListener('keydown', wake, { capture: true })
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) wake()
+  })
+  window.addEventListener('focus', wake)
+  window.addEventListener('pageshow', wake)
+  // 看门狗：解锁后若被系统静默挂起，每 2 秒补一次 resume
+  window.setInterval(wake, 2000)
+}

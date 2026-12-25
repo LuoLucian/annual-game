@@ -28,6 +28,8 @@ let online = true
 let loaded = false
 let sessionSeen = ''
 let lastStage = ''
+/** 换桌申请：误扫别桌二维码时，自动向后台发起「转入目标桌」申请，等工作人员确认 */
+let move = null
 
 /* ------------------------------ 设备身份（deviceId） ------------------------------
  * 同一台手机同一个浏览器里固定一个 deviceId：
@@ -136,7 +138,7 @@ async function flushPending() {
     myEpoch = res.data?.table?.revoteEpoch ?? myEpoch
     saveChoice()
     toast('网络好了，刚才的选择已经替你交上去了')
-    apply(res.data)
+    apply(res.data, { fromApi: true })
   } catch (err) {
     if (!err.status || err.status >= 500) {
       // 服务还没恢复（断网或 5xx）：保留本地待补交，下一轮继续试
@@ -157,8 +159,18 @@ function setConn() {
   offlineEl.classList.toggle('hidden', online || !loaded)
 }
 
-function apply(data) {
+function apply(data, opts = {}) {
   if (!data) return
+  // 换桌申请中：服务端推送的是「目标桌」的公共状态，不能当成已入桌渲染；
+  // 只有主动查询 /api/join/state 成功（说明后台已确认转入）才切回正常投票页
+  if (move) {
+    if (!opts.fromApi) return
+    const target = move.toTableNo
+    move = null
+    fatal = ''
+    lastStage = ''
+    toast(`已换到员工 ${target} 桌，可以正常投票了`)
+  }
   const wasLoaded = loaded
   if (data.sessionId && sessionSeen && data.sessionId !== sessionSeen) {
     // 换场次（重新开局）：身份不变，只清掉上一场的本轮选择
@@ -240,9 +252,15 @@ async function refresh() {
   try {
     const res = await api(`/api/join/state?t=${tableNo}&device=${encodeURIComponent(deviceId)}`)
     online = true
+    fatal = ''
     setConn()
-    apply(res.data)
+    apply(res.data, { fromApi: true })
   } catch (err) {
+    if (err.status === 409 && err.data?.conflict === 'other_table') {
+      // 误扫了别桌的二维码：自动向后台提交换桌申请，等工作人员确认
+      handleTableConflict(err)
+      return
+    }
     if (err.status === 409) {
       fatal = err.message
       render()
@@ -250,6 +268,47 @@ async function refresh() {
       fatal = '这个桌号没找到，请看看桌卡上的数字'
       render()
     }
+  }
+}
+
+/* ---------------------------- 换桌（误扫别桌二维码） ----------------------------
+ * 手机端重扫要走的那一桌二维码后，这里自动向后台发「换桌申请」；
+ * 后台「待确认换桌」里点确认，服务端把设备从原桌名单移到目标桌：
+ * 原桌人数 -1、本轮旧票作废，目标桌人数 +1，投票去重与统计随之同步。
+ */
+function handleTableConflict(err) {
+  const owner = Number(err.data?.ownerTableNo) || 0
+  if (!tableNo || !owner) {
+    fatal = err.message
+    render()
+    return
+  }
+  if (move && move.ownerTableNo === owner && move.toTableNo === tableNo) {
+    if (move.sentAt) return
+  } else {
+    move = { ownerTableNo: owner, toTableNo: tableNo, sentAt: 0, sending: false, error: '' }
+  }
+  fatal = ''
+  render()
+  void requestMove()
+}
+
+async function requestMove() {
+  if (!move || move.sending) return
+  move.sending = true
+  render()
+  try {
+    const res = await api('/api/join/table-change', { deviceId, toTableNo: move.toTableNo })
+    move.sentAt = Date.now()
+    move.error = ''
+    move.pending = res.pendingMove ?? null
+    toast(`已提交换桌申请：等工作人员在后台确认后，本机进入员工 ${move.toTableNo} 桌`)
+  } catch (err) {
+    move.sentAt = 0
+    move.error = err.message || '提交换桌申请失败，请点下方按钮重试'
+  } finally {
+    move.sending = false
+    render()
   }
 }
 
@@ -272,7 +331,7 @@ async function vote(choice) {
     savePending()
     if (navigator.vibrate) navigator.vibrate(25)
     toast(choice === 'deal' ? '已确认：接受这个价，这次报价内不能再改' : '已确认：不要，继续开箱，这次报价内不能再改')
-    apply(res.data)
+    apply(res.data, { fromApi: true })
   } catch (err) {
     if (!err.status || err.status >= 500) {
       // 断网或服务端 5xx：都当作「暂时交不上」，先存本地，恢复后自动补交
@@ -284,7 +343,7 @@ async function vote(choice) {
       )
     } else if (err.status === 409 && /已确认/.test(err.message || '')) {
       // 同一报价版本已确认过：锁定，需银行家改价或重新开放投票
-      if (err.data?.data) apply(err.data.data)
+      if (err.data?.data) apply(err.data.data, { fromApi: true })
       else await refresh()
       toast(err.message || '已确认，不能修改', true)
     } else if (err.status === 409 && err.data?.offerVersion != null) {
@@ -296,7 +355,7 @@ async function vote(choice) {
       saveChoice()
       pendingVote = null
       savePending()
-      if (err.data.data) apply(err.data.data)
+      if (err.data.data) apply(err.data.data, { fromApi: true })
       else await refresh()
       toast('报价已更新，请重新投票', true)
     } else if (/刷新/.test(err.message || '')) {
@@ -547,6 +606,36 @@ function resultView() {
       <p class="status-copy">${note}</p>
     </section>
     <div class="spacer-s"></div>`
+}
+
+/** 换桌申请页：误扫别桌二维码后，等工作人员在后台确认 */
+function moveView() {
+  const owner = p2(move.ownerTableNo)
+  const to = p2(move.toTableNo)
+  const status = move.sending ? '正在提交申请' : move.sentAt ? '已提交 · 等工作人员确认' : '准备提交申请'
+  return `
+    <div class="spacer"></div>
+    <section class="hero">
+      <p class="eyebrow">本机已在 ${owner} 桌</p>
+      <p class="offer"><span>${owner}</span><span class="slash">→</span><span>${to}</span><span class="slash">桌</span></p>
+      <p class="meta"><span>重扫了别桌的码</span><i></i><span>申请换到 <b>${to}</b> 桌</span></p>
+    </section>
+    <div class="spacer"></div>
+    <section class="vote">
+      <div class="sec-head">
+        <span class="eyebrow">换 桌 申 请</span>
+        <span class="badge">${status}</span>
+      </div>
+      <p class="status-copy"><b>申请已自动发到后台。</b>工作人员在后台「待确认换桌」点「确认转入」后，本页会自动进入 ${to} 桌投票，不用再扫码。</p>
+      <p class="note">换桌成功后：原 ${owner} 桌人数与本次报价的票数同步减掉，${to} 桌人数加上你们；每人每桌只计一次，不会重复。</p>
+      ${move.error ? `<p class="note" style="color:#ffc6cc">${esc(move.error)}</p>` : ''}
+      <button class="mini-btn gold" type="button" data-move-retry style="width:100%;margin-top:10px">${
+        move.sentAt ? '重新发送申请' : '发送换桌申请'
+      }</button>
+      <p class="note" style="margin-top:8px">一直没反应时，可直接把本机识别码 ${esc(deviceId)} 给工作人员，让他们在后台手动处理。</p>
+    </section>
+    <div class="spacer-s"></div>
+    ${manualEntry()}`
 }
 
 function manualEntry() {
@@ -880,6 +969,15 @@ function render() {
     !!t && t.stage === 'settled' && t.no === tableNo && (!view?.currentTableNo || view.currentTableNo === tableNo)
   if (!resultActive) stopCoinFx()
 
+  if (move) {
+    document.body.dataset.state = 'locked'
+    document.body.dataset.view = 'move'
+    hdNameEl.textContent = '换桌申请中'
+    hdProgEl.textContent = `员工 ${p2(move.ownerTableNo)} 桌 → ${p2(move.toTableNo)} 桌`
+    viewEl.innerHTML = moveView()
+    return
+  }
+
   if (fatal) {
     viewEl.innerHTML = `
       <div class="spacer"></div>
@@ -968,6 +1066,12 @@ function render() {
 }
 
 viewEl.addEventListener('click', (e) => {
+  if (e.target.closest('[data-move-retry]')) {
+    if (!move || move.sending) return
+    sfxPlay('tap')
+    void requestMove()
+    return
+  }
   if (e.target.closest('.emp-result-hero')) {
     replayCoinFx()
     return

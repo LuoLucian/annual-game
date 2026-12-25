@@ -74,6 +74,8 @@ function renderAll() {
   renderLinks()
   renderScreenMode()
   renderConsole()
+  renderMovePanel()
+  renderTableQr()
   renderConfigSummary()
   if (tab === 'votes') renderVotes()
   if (tab === 'cards') renderCards()
@@ -388,6 +390,50 @@ function renderVotes() {
     </table></div>`
 }
 
+/**
+ * 待确认换桌：员工误扫别桌二维码后，手机端会自动提交申请，这里确认后才真正转桌。
+ * 确认时服务端把设备从原桌名单移到目标桌，人数分母与本次票数同步修正。
+ */
+function renderMovePanel() {
+  const list = S.session.pendingMoves ?? []
+  const card = $('moveCard')
+  if (card) card.classList.toggle('has-move', list.length > 0)
+  const clock = (ts) => (ts ? new Date(ts).toLocaleTimeString('zh-CN', { hour12: false }) : '—')
+  $('movePanel').innerHTML = list.length
+    ? list
+        .map(
+          (m) => `<div class="move-row">
+            <div class="mv-main">
+              <b>员工 ${m.fromTableNo} 桌 → 员工 ${m.toTableNo} 桌</b>
+              <span>设备 ${esc(String(m.deviceId).slice(-8))} · ${clock(m.at)} 申请</span>
+            </div>
+            <div class="mv-btns">
+              <button class="btn gold" type="button" data-move-ok="${esc(m.deviceId)}" data-to="${m.toTableNo}" data-from="${m.fromTableNo}">确认转入</button>
+              <button class="btn" type="button" data-move-no="${esc(m.deviceId)}" data-to="${m.toTableNo}" data-from="${m.fromTableNo}">忽略</button>
+            </div>
+          </div>`
+        )
+        .join('')
+    : '<p class="muted" style="margin:0">暂无待确认申请。员工误扫别桌二维码后重扫本桌码，这里会出现申请。</p>'
+}
+
+/** 本桌二维码：手机上可随时打开员工端 / 打印版 */
+function renderTableQr() {
+  const t = currentTable()
+  if (!t) return
+  const url = `${S.urls.join}?t=${t.no}`
+  $('tableQr').innerHTML = `
+    <div class="tqr">
+      <img src="/api/qr?size=320&text=${encodeURIComponent(url)}" alt="员工 ${t.no} 桌二维码" loading="lazy" />
+      <div class="tqr-side">
+        <b>员工 ${t.no} 桌</b>
+        <span class="muted">${esc(url)}</span>
+        <a class="btn sm" href="${esc(url)}" target="_blank" rel="noopener">打开员工端</a>
+        <a class="btn sm" href="/cards" target="_blank" rel="noopener">打印版桌卡</a>
+      </div>
+    </div>`
+}
+
 function renderCards() {
   const s = S.session
   $('cardsGrid').innerHTML = S.cards
@@ -685,6 +731,27 @@ $('app').addEventListener('click', (e) => {
     const no = Number(tableEl.dataset.table)
     if (no === S.session.currentTableNo) return
     act('/api/admin/table', { tableNo: no, action: 'change' }, `已切到员工 ${no} 桌`)
+    return
+  }
+  const moveOk = e.target.closest('[data-move-ok]')
+  if (moveOk) {
+    const id = moveOk.dataset.moveOk
+    const from = moveOk.dataset.from
+    const to = moveOk.dataset.to
+    if (
+      !confirm(
+        `确认把这台手机从员工 ${from} 桌转到员工 ${to} 桌？\n员工 ${from} 桌人数 -1（本轮已投的旧票作废），员工 ${to} 桌人数 +1。`
+      )
+    )
+      return
+    act('/api/admin/device/move', { deviceId: id, fromTableNo: Number(from), toTableNo: Number(to), accept: true }, `已转入员工 ${to} 桌`)
+    return
+  }
+  const moveNo = e.target.closest('[data-move-no]')
+  if (moveNo) {
+    const id = moveNo.dataset.moveNo
+    if (!confirm('忽略这条换桌申请？手机端会停在申请页，可重新扫码再申请。')) return
+    act('/api/admin/device/move', { deviceId: id, accept: false }, '已忽略换桌申请')
     return
   }
   const btn = e.target.closest('[data-act]')

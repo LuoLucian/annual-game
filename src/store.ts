@@ -22,18 +22,19 @@ if (params.live) initial.online = false
 export const session = reactive<SessionState>(initial)
 export const now = ref(Date.now())
 export const auto = ref(params.auto)
-export const soundOn = ref(false)
-const SOUND_KEY = 'dond.sound'
-let savedSound = false
-try {
-  savedSound = typeof localStorage !== 'undefined' && localStorage.getItem(SOUND_KEY) === '1'
-} catch {
-  savedSound = false
-}
 export const uiVisible = ref(params.uiExplicit ? params.ui : !params.live)
 /** 手工切页 / 重建场景时自增，用于强制重播入场动效 */
 export const renderTick = ref(0)
 
+/** 音效默认开启；只有现场手动关过（localStorage = '0'）才保持关闭 */
+const SOUND_KEY = 'dond.sound'
+let savedSound = '1'
+try {
+  savedSound = typeof localStorage !== 'undefined' ? localStorage.getItem(SOUND_KEY) ?? '1' : '1'
+} catch {
+  savedSound = '1'
+}
+export const soundOn = ref(savedSound !== '0')
 /** AI 结论锁定：首帧只展示计算过程，至少 aiRevealSec 秒（默认 5）后才允许出现结论 */
 export const aiRevealed = computed(() => now.value >= session.aiRevealAt)
 export const table = computed(() => currentTable(session))
@@ -59,16 +60,14 @@ export function initScreen() {
     now.value = Date.now()
   }, 200)
 
-  // 记住音效开关：上次开启过，刷新后保持开启；浏览器要求用户手势后才能恢复出声
-  if (savedSound) {
-    soundOn.value = true
-    void audio.enable().catch(() => {})
-    const resume = () => {
-      if (soundOn.value) void audio.enable().catch(() => {})
-    }
-    window.addEventListener('pointerdown', resume, { passive: true })
-    window.addEventListener('keydown', resume)
+  // 音效默认开启：浏览器要求用户手势后才允许出声，因此先建好 AudioContext，
+  // 任一次点击 / 触摸 / 按键都会自动 resume（见 core/audio.ts 的自动解锁）
+  if (soundOn.value) void audio.enable().catch(() => {})
+  const resume = () => {
+    if (soundOn.value) void audio.enable().catch(() => {})
   }
+  window.addEventListener('pointerdown', resume, { passive: true })
+  window.addEventListener('keydown', resume)
 
   if (params.ws) {
     // 接入真实后端：停用演示导演，事件全部来自服务端
@@ -135,15 +134,28 @@ export async function toggleSound() {
     return
   }
   const ok = await audio.enable()
-  soundOn.value = ok
-  if (ok) {
+  soundOn.value = true
+  try {
+    localStorage.setItem(SOUND_KEY, '1')
+  } catch {
+    /* ignore */
+  }
+  if (ok) audio.play('coin', { tier: 'mid' })
+}
+
+/** 只是在第一次点击时解锁出声（不改变开关状态），供大屏角落提示按钮使用 */
+export async function unlockSound() {
+  if (!soundOn.value) {
+    soundOn.value = true
     try {
       localStorage.setItem(SOUND_KEY, '1')
     } catch {
       /* ignore */
     }
-    audio.play('coin', { tier: 'mid' })
   }
+  const ok = await audio.enable()
+  if (ok) audio.play('click')
+  return ok
 }
 
 export function setUiVisible(v: boolean) {

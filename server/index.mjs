@@ -968,7 +968,16 @@ const server = http.createServer(async (req, res) => {
       const device = String(url.searchParams.get('device') ?? url.searchParams.get('voter') ?? '').slice(0, 64)
       if (device && !(table.devices ?? {})[device]) {
         const reg = store.commit({ type: 'device_joined', tableNo, deviceId: device }, { silent: true, actor: `device:T${tableNo}` })
-        if (!reg.ok) return fail(res, 409, reg.error, { sessionId: store.state.id, full: true })
+        if (!reg.ok) {
+          // 已加入别桌：带上原桌号，员工端据此发起「换桌申请」
+          return fail(res, 409, reg.error, {
+            sessionId: store.state.id,
+            full: true,
+            conflict: reg.conflict ?? null,
+            ownerTableNo: reg.ownerTableNo ?? null,
+            pendingMove: store.state.pendingMoves?.[device] ?? null
+          })
+        }
       }
       // 设备身份兜底：清缓存后仍可用 cookie 找回同一身份
       if (device) {
@@ -984,7 +993,28 @@ const server = http.createServer(async (req, res) => {
       view.myChoiceRound = voter && round.ballots[voter] ? round.no : null
       view.myChoiceVersion = voter && round.ballots[voter] ? round.ballots[voter].version ?? round.offerVersion : null
       view.myDevice = device
+      view.pendingMove = store.state.pendingMoves?.[device] ?? null
       ok(res, { data: view, serverTime: Date.now() })
+      return
+    }
+
+    /* 手机重扫了别桌二维码：登记换桌申请，等后台确认后由服务端把设备转过去 */
+    if (req.method === 'POST' && p === '/api/join/table-change') {
+      if (fromScreen(req)) return fail(res, 403, '大屏无权限提交换桌申请')
+      const body = await readBody(req)
+      const deviceId = String(body.deviceId ?? '').slice(0, 64)
+      const toTableNo = Number(body.toTableNo)
+      if (!deviceId) return fail(res, 400, '缺少设备标识')
+      if (!tableByNo(toTableNo)) return fail(res, 404, '目标桌号不存在')
+      const owner = Number(store.state.deviceHome?.[deviceId] ?? 0)
+      if (!owner) return fail(res, 409, '本机还没有加入任何桌，请直接刷新本页')
+      const result = store.commit(
+        { type: 'device_move_requested', tableNo: owner, toTableNo, deviceId },
+        { actor: `device:${deviceId.slice(-6)}`, detail: `申请换桌：员工 ${owner} 桌 → 员工 ${toTableNo} 桌` }
+      )
+      if (!result.ok) return fail(res, 409, result.error)
+      broadcastSnapshot()
+      ok(res, { pendingMove: store.state.pendingMoves?.[deviceId] ?? null })
       return
     }
 
@@ -1578,6 +1608,32 @@ const server = http.createServer(async (req, res) => {
           { actor: 'admin', detail: `清空员工 ${tableNo} 桌设备登记（人数重新计）` }
         )
         return result.ok ? ok(res) : fail(res, 409, result.error)
+      }
+
+      /* 后台确认 / 忽略换桌申请；也支持直接指定某台设备转到指定桌 */
+      if (req.method === 'POST' && p === '/api/admin/device/move') {
+        const body = await readBody(req)
+        const deviceId = String(body.deviceId ?? '').slice(0, 64)
+        if (!deviceId) return fail(res, 400, '缺少设备标识')
+        const pending = store.state.pendingMoves?.[deviceId] ?? null
+        const owner = Number(store.state.deviceHome?.[deviceId] ?? 0)
+        const fromTableNo = Number(body.fromTableNo ?? pending?.fromTableNo ?? owner)
+        const toTableNo = Number(body.toTableNo ?? pending?.toTableNo ?? 0)
+        const accept = body.accept !== false
+        if (!tableByNo(fromTableNo)) return fail(res, 404, `原桌号不存在（设备当前未加入任何桌）`)
+        if (accept && !tableByNo(toTableNo)) return fail(res, 404, '目标桌号不存在')
+        const result = store.commit(
+          { type: 'device_move_resolved', tableNo: fromTableNo, toTableNo, deviceId, accept, fromTableNo },
+          {
+            actor: 'admin',
+            detail: accept
+              ? `确认换桌：员工 ${fromTableNo} 桌 → 员工 ${toTableNo} 桌（设备 ${deviceId.slice(-6)}）`
+              : `忽略换桌申请：员工 ${fromTableNo} 桌 → 员工 ${toTableNo} 桌（设备 ${deviceId.slice(-6)}）`
+          }
+        )
+        if (!result.ok) return fail(res, 409, result.error)
+        broadcastSnapshot()
+        return ok(res)
       }
 
       if (req.method === 'POST' && p === '/api/admin/early-open') {        const body = await readBody(req)

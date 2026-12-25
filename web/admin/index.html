@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#0a0506" />
   <title>英泰工业集团 · 一掷千金｜后台控制台</title>
   <link rel="stylesheet" href="/common/base.css?v=1.3.16" />
@@ -71,7 +71,7 @@
               <div id="caseGrid" class="case-grid"></div>
               <div class="case-tip">点击箱子：未选初始箱时为「选箱」，已选初始箱后为「开箱」。初始箱金色锁定，结算时揭晓。后台不显示箱内金额，仅显示箱号与状态。</div>
               <div class="btn-row" id="actions">
-                <button class="btn" data-act="start">开始本桌</button>
+                <button class="btn key" data-act="start">开始本桌</button>
                 <button class="btn" data-act="drawAmounts">抽取本桌金额</button>
                 <button class="btn" data-act="cancelStop">撤销叫停</button>
                 <button class="btn" data-act="earlyOpen">提前开自己的箱</button>
@@ -79,14 +79,24 @@
                 <button class="btn" data-act="deviceCodes">按桌查识别码</button>
                 <button class="btn" data-act="ai">使用 AI 分析</button>
                 <button class="btn" data-act="aiReturn">AI 立即回主大屏</button>
-                <button class="btn deal" data-act="deal">代确认成交</button>
-                <button class="btn nodeal" data-act="nodeal">代确认继续开箱</button>
-                <button class="btn gold" data-act="settle">确认结算</button>
-                <button class="btn" data-act="nextTable">下一桌 →</button>
+                <button class="btn deal key" data-act="deal">代确认成交</button>
+                <button class="btn nodeal key" data-act="nodeal">代确认继续开箱</button>
+                <button class="btn gold key" data-act="settle">确认结算</button>
+                <button class="btn key" data-act="nextTable">下一桌 →</button>
                 <button class="btn" data-act="resetTable">重开本桌</button>
               </div>
               <div class="case-tip" id="earlyHint"></div>
               <div class="device-codes" id="deviceCodes"></div>
+            </div>
+
+            <div class="card" id="moveCard">
+              <div class="card-title">待 确 认 换 桌</div>
+              <div id="movePanel"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-title">本 桌 二 维 码</div>
+              <div id="tableQr"></div>
             </div>
 
             <div class="card">

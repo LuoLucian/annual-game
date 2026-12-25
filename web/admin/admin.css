@@ -126,3 +126,83 @@ body { background-color: #0a0506; }
 
 /* 表格 */
 .table-wrap { overflow: auto; }
+
+/* 待确认换桌 */
+#moveCard { transition: border-color 0.2s, box-shadow 0.2s; }
+#moveCard.has-move { border-color: rgba(240, 201, 122, 0.75); box-shadow: 0 0 0 1px rgba(240, 201, 122, 0.25), 0 12px 30px rgba(0, 0, 0, 0.45); }
+.move-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px dashed rgba(240, 201, 122, 0.16); }
+.move-row:last-child { border-bottom: none; }
+.move-row .mv-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.move-row .mv-main b { font-size: 14px; color: var(--gold); letter-spacing: 1px; }
+.move-row .mv-main span { font-size: 11px; color: var(--dim); word-break: break-all; }
+.move-row .mv-btns { display: flex; gap: 8px; flex: none; }
+.move-row .mv-btns .btn { width: auto; white-space: nowrap; }
+
+/* 本桌二维码 */
+.tqr { display: flex; gap: 14px; align-items: center; }
+.tqr img { width: 132px; height: 132px; flex: none; background: #fff; padding: 6px; border-radius: 10px; }
+.tqr .tqr-side { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.tqr .tqr-side b { font-size: 15px; color: var(--gold); letter-spacing: 2px; }
+.tqr .tqr-side span { word-break: break-all; font-size: 11px; }
+.tqr .tqr-side .btn { width: 100%; text-align: center; text-decoration: none; }
+
+/* ---------------- 手机视口（后台要用手机操作） ---------------- */
+@media (max-width: 640px) {
+  .admin-wrap { padding: 10px 10px calc(24px + env(safe-area-inset-bottom)); }
+  .admin-top { flex-direction: column; align-items: stretch; gap: 10px; padding-bottom: 10px; }
+  .admin-top .brand-logo { width: 32px; }
+  .brand-title { font-size: 13px; letter-spacing: 1px; white-space: normal; }
+  .top-right { justify-content: space-between; gap: 8px 10px; }
+  .top-right .stat { font-size: 10px; }
+  .top-right .stat b { font-size: 13px; }
+  .top-right .conn { font-size: 10px; }
+
+  /* 顶部标签：吸顶 + 横向滑动，避免挤成两行 */
+  .tabs {
+    position: sticky; top: 0; z-index: 30; margin: 0 -10px 12px; padding: 0 6px;
+    background: rgba(10, 5, 6, 0.96); backdrop-filter: blur(8px);
+    -webkit-overflow-scrolling: touch;
+  }
+  .tabs button { padding: 12px 12px; font-size: 13px; letter-spacing: 1px; min-height: 44px; }
+
+  .card { padding: 13px 12px; border-radius: 14px; }
+  .card + .card { margin-top: 10px; }
+  .card-title { font-size: 11px; letter-spacing: 2px; margin-bottom: 8px; }
+  .stage-title { font-size: 16px; }
+  .stage-sub, .case-tip { font-size: 11px; line-height: 1.6; }
+
+  /* 箱子：4 列、够大拇指点 */
+  .case-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+  .case-cell { padding: 12px 4px; min-height: 56px; }
+  .case-cell .no { font-size: 12px; }
+  .case-cell .amt { font-size: 12px; }
+
+  /* 操作按钮：两列大按钮，关键动作更高更明显 */
+  .btn-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .btn-row .btn { padding: 13px 8px; font-size: 14px; min-height: 46px; }
+  .btn-row .btn.key { min-height: 56px; font-size: 15px; letter-spacing: 1px; }
+  .btn-row .btn.deal.key, .btn-row .btn.nodeal.key { font-size: 16px; }
+  .btn.sm { padding: 11px 12px; font-size: 13px; min-height: 42px; }
+
+  /* 表格：窄屏横向滚动，不挤压变形 */
+  .table-wrap { -webkit-overflow-scrolling: touch; }
+  .table { min-width: 520px; font-size: 12px; }
+  .table th, .table td { padding: 9px 6px; }
+
+  .vote-head { flex-direction: column; align-items: flex-start; gap: 4px; font-size: 12px; }
+  .vote-head b { font-size: 18px; }
+  .move-row { flex-direction: column; align-items: stretch; gap: 8px; }
+  .move-row .mv-btns .btn { flex: 1; min-height: 48px; }
+  .tqr { flex-direction: column; align-items: stretch; }
+  .tqr img { width: 100%; max-width: 240px; height: auto; align-self: center; }
+  .tqr .tqr-side .btn { min-height: 44px; }
+  .config-grid { grid-template-columns: 1fr; }
+  .config-grid .span2 { grid-column: auto; }
+  .export-grid .btn { min-height: 48px; display: grid; place-items: center; }
+  .cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .qr-card { padding: 8px; }
+  .qr-card img { max-width: 100%; }
+  .audit-tail { max-height: 240px; }
+  .device-codes .dc-row { flex-wrap: wrap; gap: 2px 8px; }
+  .toast { bottom: 16px; font-size: 12px; }
+}

@@ -1,6 +1,7 @@
 /**
  * 手机端 / 后台通用音效（WebAudio 实时合成，无外部素材）
- * 浏览器要求先有用户手势才能出声：首次触摸 / 点击 / 按键时自动解锁。
+ * 浏览器要求先有用户手势才能出声：任意触摸 / 点击 / 按键都会自动解锁，
+ * 且手势当次触发的音效会在 resume 完成后补播一次（首次点击也有声）。
  * 可通过 play('tap') 等直接调用；所有音效都不阻塞界面。
  */
 let ctx = null
@@ -23,11 +24,24 @@ function ensure() {
   return ctx
 }
 
-export function unlock() {
+/** 尝试把 AudioContext 拉到 running；iOS 锁屏后会变成 suspended / interrupted */
+function start() {
   const c = ensure()
-  if (!c) return
-  if (c.state === 'suspended') c.resume().catch(() => {})
+  if (!c) return Promise.resolve(false)
+  if (c.state === 'running') return Promise.resolve(true)
+  try {
+    return c.resume().then(
+      () => c.state === 'running',
+      () => false
+    )
+  } catch {
+    return Promise.resolve(false)
+  }
+}
+
+export function unlock() {
   unlocked = true
+  return start()
 }
 
 export function setMuted(v) {
@@ -38,26 +52,55 @@ export function isUnlocked() {
   return unlocked
 }
 
+export function isRunning() {
+  return !!ctx && ctx.state === 'running'
+}
+
 if (typeof window !== 'undefined') {
-  const onFirst = () => {
-    unlock()
-    window.removeEventListener('pointerdown', onFirst, true)
-    window.removeEventListener('touchstart', onFirst, true)
-    window.removeEventListener('keydown', onFirst, true)
+  // 手势捕获阶段就创建/恢复 AudioContext，保证在用户激活窗口内完成 resume
+  const onGesture = () => {
+    void unlock()
   }
-  window.addEventListener('pointerdown', onFirst, true)
-  window.addEventListener('touchstart', onFirst, true)
-  window.addEventListener('keydown', onFirst, true)
-  // 切回前台时恢复 AudioContext（部分手机浏览器锁屏后会挂起）
+  window.addEventListener('pointerdown', onGesture, { capture: true, passive: true })
+  window.addEventListener('touchstart', onGesture, { capture: true, passive: true })
+  window.addEventListener('touchend', onGesture, { capture: true, passive: true })
+  window.addEventListener('click', onGesture, { capture: true, passive: true })
+  window.addEventListener('keydown', onGesture, { capture: true })
+  // 切回前台 / 页面恢复时重新拉起 AudioContext（部分手机浏览器锁屏后会挂起）
+  const resumeIfNeeded = () => {
+    if (!ctx) return
+    if (ctx.state !== 'running') void start()
+  }
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && ctx && ctx.state === 'suspended') ctx.resume().catch(() => {})
+    if (!document.hidden) resumeIfNeeded()
   })
+  window.addEventListener('pageshow', resumeIfNeeded)
+  window.addEventListener('focus', resumeIfNeeded)
+  // 看门狗：解锁后若被系统静默挂起，每 2 秒补一次 resume，避免「整场后半段没声音」
+  setInterval(resumeIfNeeded, 2000)
 }
 
 export function play(id, opts = {}) {
-  if (muted || !unlocked) return
+  if (muted) return
   const c = ensure()
-  if (!c || c.state !== 'running') return
+  if (!c) return
+  if (c.state !== 'running') {
+    // 还没解锁（例如报价 / 结算音效由服务端推送触发）：等 resume 成功再补播，
+    // 但只补播 0.4 秒内触发的那一声，避免解锁后突然响起一串过期音效
+    const t0 = Date.now()
+    unlocked = true
+    void start().then((okNow) => {
+      if (okNow && !muted && Date.now() - t0 < 400) emit(id, opts)
+    })
+    return
+  }
+  unlocked = true
+  emit(id, opts)
+}
+
+function emit(id, opts) {
+  const c = ctx
+  if (!c || c.state !== 'running' || muted) return
 
   const now = () => c.currentTime
   const tone = (freq, dur, { type = 'sine', gain = 0.12, at = 0, endFreq = 0 } = {}) => {

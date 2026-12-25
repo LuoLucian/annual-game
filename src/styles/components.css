@@ -18,6 +18,27 @@
 }
 .version-toast:active { transform: scale(0.98); }
 
+/* 大屏底栏音效开关：不遮挡画面，未解锁时高亮提示一次点击 */
+.sfx-chip {
+  appearance: none; flex: none;
+  border: 1px solid rgba(240, 201, 122, 0.35); border-radius: 999px;
+  background: rgba(12, 6, 8, 0.72); color: var(--gold-200, #e2c38a);
+  font: 12px/1.2 var(--f-body, "PingFang SC", "Noto Sans CJK SC", sans-serif);
+  padding: 5px 12px; letter-spacing: 1px; cursor: pointer; white-space: nowrap;
+  opacity: 0.42; transition: opacity 0.25s, border-color 0.25s, color 0.25s;
+}
+.sfx-chip:hover { opacity: 1; }
+.sfx-chip.ready { border-color: rgba(111, 211, 160, 0.45); color: #9fe4bf; opacity: 0.55; }
+.sfx-chip.off { opacity: 0.3; }
+.sfx-chip:not(.ready):not(.off) {
+  opacity: 1; border-color: rgba(240, 201, 122, 0.9); color: #ffe6b6;
+  animation: sfxChipPulse 2.4s ease-in-out infinite;
+}
+@keyframes sfxChipPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(240, 201, 122, 0.35); }
+  50% { box-shadow: 0 0 0 6px rgba(240, 201, 122, 0); }
+}
+
 /* 大屏操作反馈（直接点击失败等，交给后台按钮兜底） */
 .screen-toast {
   position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 10000;
