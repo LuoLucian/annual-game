@@ -1,0 +1,61 @@
+一掷千金 · 音效 V4「现场调校版」第三方源素材许可证清单
+生成日期：2026-12-25　范围：sfx-candidates/v4/v4-*.mp3 共 7 条母带（并接入 web/common/audio/open.mp3、chest.mp3、tier-l1..l5.mp3）
+
+结论：全部 19 个第三方源素材均为 CC0 1.0 / Public Domain（免署名、可商用），无 CC BY 素材、无 AI 生成素材、无低码率转码。
+原创合成层（punch / good_thunk 低通层 / sub_boom / pluck_mono / brass_chord / fm_bell / glint / gacha_chord / noise_sweep 与自建 tight 0.55s 卷积混响 IR）由本次离线 DSP 脚本生成，不含第三方录音，亦以 CC0 1.0 贡献。
+说明：V4 未新增任何第三方文件，全部复用 V3 已核实 CC0 源；混响改为自建 tight 0.55s，去掉 V3 使用的 casino/bright 长 IR 与 FSD50K 相关历史文件。
+
+来源仓库与许可证依据：
+1) Robj1925/free-sfx-library  https://github.com/Robj1925/free-sfx-library — SoundKit(CC0 1.0) / Wyzowl sfx-kit(CC0 1.0) / lavender-cc0-sounds(CC0)
+2) RezAIT00/rezsfx  https://github.com/RezAIT00/rezsfx — artisticdude RPG Sound Pack(CC0 1.0, 原作者发布 48kHz 160kbps Vorbis 原件)
+3) lavenderdotpet/CC0-Public-Domain-Sounds  https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds — 80-CC0-RPG-SFX / 100-CC0-SFX / kenney_rpgaudio (CC0/公有领域)
+
+本次使用的全部源文件（按 key 字母序）：
+
+[art_coin1] CC0 1.0 | 仓库: RezAIT00/rezsfx | 路径: packs/game/audio/rpg-inventory-coin.ogg | 本地文件: artisticdude-coin-1.ogg
+      说明: artisticdude RPG Sound Pack 金币串 coin（48kHz 立体声 Vorbis 160kb/s，CC0）
+[art_coin2] CC0 1.0 | 仓库: RezAIT00/rezsfx | 路径: packs/game/audio/rpg-inventory-coin-2.ogg | 本地文件: artisticdude-coin-2.ogg
+      说明: artisticdude RPG Sound Pack 金币串 coin2（48kHz 立体声 Vorbis 160kb/s，CC0）
+[art_coin3] CC0 1.0 | 仓库: RezAIT00/rezsfx | 路径: packs/game/audio/rpg-inventory-coin-3.ogg | 本地文件: artisticdude-coin-3.ogg
+      说明: artisticdude RPG Sound Pack 极短双币 coin3（48kHz 立体声 Vorbis 160kb/s，CC0）
+[coin_stack] CC0 1.0 | 仓库: Robj1925/free-sfx-library | 路径: sounds/sfx-kit/money/money-coin-stack.wav | 本地文件: rob-money-coin-stack.wav
+      说明: Wyzowl sfx-kit 24-bit WAV（程序建模合成，CC0） · 硬币叠放
+[creak1] CC0 1.0 | 仓库: RezAIT00/rezsfx | 路径: packs/studio/audio/rez-chest-open-1.wav | 本地文件: rez-chest-open-1.wav
+      说明: Rez Studio 层叠母带：橡木箱盖铰链开启（Kenney RPG/Impact 原件，CC0）
+[gem1] CC0 1.0 | 仓库: lavenderdotpet/CC0-Public-Domain-Sounds | 路径: 80-CC0-RPG-SFX/item_gem_01.ogg | 本地文件: y_item_gem_01.ogg
+      说明: 80 CC0 RPG SFX · 晶亮叮声 item_gem_01
+[gem2] CC0 1.0 | 仓库: lavenderdotpet/CC0-Public-Domain-Sounds | 路径: 80-CC0-RPG-SFX/item_gem_02.ogg | 本地文件: y_item_gem_02.ogg
+      说明: 80 CC0 RPG SFX · 晶亮叮声 item_gem_02
+[good_thunk] CC0 1.0 | 仓库: Robj1925/free-sfx-library | 路径: sounds/lavender-cc0-sounds/bb - Toolbox Rummaging (Sept 2021)/Good Thunk.wav | 本地文件: wav_Good_Thunk.wav
+      说明: Ben Burnes 实录拟音（无压缩 WAV，作者声明 public domain / CC0） · 木箱厚实落位 Good Thunk
+[ken_creak] CC0 1.0 | 仓库: lavenderdotpet/CC0-Public-Domain-Sounds | 路径: kenney_rpgaudio/Audio/creak1.ogg | 本地文件: ken_creak1.ogg
+      说明: Kenney RPG Audio 木质吱呀 creak1（CC0）
+[latch_heavy] CC0 1.0 | 仓库: Robj1925/free-sfx-library | 路径: sounds/sfx-kit/mechanical/mechanical-latch-heavy.wav | 本地文件: wav_mechanical-latch-heavy.wav
+      说明: Wyzowl sfx-kit 24-bit WAV（程序建模合成，CC0） · 重锁舌卡扣
+[lock_light] CC0 1.0 | 仓库: Robj1925/free-sfx-library | 路径: sounds/sfx-kit/mechanical/mechanical-lock-light.wav | 本地文件: wav_mechanical-lock-light.wav
+      说明: Wyzowl sfx-kit 24-bit WAV（程序建模合成，CC0） · 机械轻锁
+[lock_rel1] CC0 1.0 | 仓库: RezAIT00/rezsfx | 路径: packs/studio/audio/rez-lock-release-1.wav | 本地文件: rez-lock-release-1.wav
+      说明: Rez Studio 层叠母带（Kenney RPG/Impact 原件，CC0）
+[padlock] CC0 1.0 | 仓库: Robj1925/free-sfx-library | 路径: sounds/soundkit/sfx/small-padlock-opening.wav | 本地文件: soundkit-small-padlock-opening.wav
+      说明: SoundKit 24-bit WAV（Soundza，CC0）
+[sk_glockenspiel_chime] CC0 1.0 | 仓库: Robj1925/free-sfx-library | 路径: sounds/soundkit/sfx/glockenspiel-chime.wav | 本地文件: glockenspiel-chime.wav
+      说明: SoundKit 24-bit WAV（Soundza 游戏/动画风格合成音效，仓库内注明 CC0） · glockenspiel-chime
+[wood_slide] CC0 1.0 | 仓库: Robj1925/free-sfx-library | 路径: sounds/sfx-kit/foley/foley-wood-slide.wav | 本地文件: wav_foley-wood-slide.wav
+      说明: Wyzowl sfx-kit 24-bit WAV（程序建模合成，CC0） · 木质滑动
+[wy_dinghigh] CC0 1.0 | 仓库: Robj1925/free-sfx-library | 路径: sounds/sfx-kit/tones/tone-ding-high.wav | 本地文件: wy_dinghigh.wav
+      说明: Wyzowl sfx-kit 24-bit WAV（程序建模合成，CC0） · 高音钟声 tone-ding-high
+[x_bell2] CC0 1.0 | 仓库: lavenderdotpet/CC0-Public-Domain-Sounds | 路径: 100-CC0-SFX/bell_02.ogg | 本地文件: x_bell_02.ogg
+      说明: 100 CC0 SFX · 清亮铜铃 bell_02
+[x_coins1] CC0 1.0 | 仓库: lavenderdotpet/CC0-Public-Domain-Sounds | 路径: 80-CC0-RPG-SFX/item_coins_01.ogg | 本地文件: x_item_coins_01.ogg
+      说明: 80 CC0 RPG SFX · item_coins_01（48kHz 立体声 Vorbis 160kb/s）
+[x_coins3] CC0 1.0 | 仓库: lavenderdotpet/CC0-Public-Domain-Sounds | 路径: 80-CC0-RPG-SFX/item_coins_03.ogg | 本地文件: x_item_coins_03.ogg
+      说明: 80 CC0 RPG SFX · item_coins_03
+
+母带 → 源层映射：
+- v4-open (普通箱开启 V4 · 现场调校版（方向 B 做减法）): padlock, latch_heavy, lock_light, creak1, wood_slide, ken_creak, wy_dinghigh, gem1
+- v4-chest (初始箱开启 V4 · 现场调校版（方向 B 做减法）): padlock, latch_heavy, lock_rel1, creak1, wood_slide, ken_creak, wy_dinghigh, gem1, sk_glockenspiel_chime
+- v4-l1 (爆金币 L1「零星数枚 · 清脆金属」V4): good_thunk, art_coin3, art_coin1, coin_stack, wy_dinghigh, gem1, x_coins1, x_coins3
+- v4-l2 (爆金币 L2「一小把 · 清脆金属」V4): good_thunk, art_coin1, x_coins3, art_coin2, coin_stack, art_coin3, x_coins1, wy_dinghigh, gem1, gem2
+- v4-l3 (爆金币 L3「满把 · 清脆金属」V4): good_thunk, art_coin1, x_coins3, art_coin2, coin_stack, art_coin3, x_coins1, wy_dinghigh, x_bell2, gem1, gem2
+- v4-l4 (爆金币 L4「成堆 · 清脆金属」V4): good_thunk, art_coin1, x_coins3, art_coin2, coin_stack, art_coin3, x_coins1, wy_dinghigh, x_bell2, gem1, gem2
+- v4-l5 (爆金币 L5「头奖满堂 · 清脆金属」V4): good_thunk, art_coin1, x_coins3, art_coin2, coin_stack, art_coin3, x_coins1, wy_dinghigh, x_bell2, gem1, gem2

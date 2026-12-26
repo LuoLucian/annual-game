@@ -1,0 +1,93 @@
+一掷千金 — 游戏内音效来源与许可证说明（V4 现场调校版，2026-12-25 更新）
+
+当前启用的游戏内音效采样：
+- 开箱 open / 初始箱 chest 与爆金币 L1–L5 为 V4 现场调校版母带（在 V3 场景化音效设计基础上按现场意见调整）：
+  开箱沿用方向 B 做减法（短、轻、去重低频、去长拖尾）；爆金币沿用方向 A 整体气质但去噪变清脆（去掉钱袋/摇币/长串倾泻/噪声层/braam 重低频，改自建 tight 0.55s 短混响，突出单枚硬币金属瞬态）。
+  全部按真实运行动画时长对齐：普通箱 1.15s（< opening 阶段 1.206s）；初始箱 1.95s（< 开场结束 2.50s）；爆金币 L1 1.00s / L2 1.70s / L3 2.40s / L4 3.10s / L5 4.00s（均远早于 CoinBurst 与员工端循环周期结束）。
+- 单币 coin 仍为你选定的 coin_B（CC BY 4.0，需署名，游戏大屏底栏右侧常驻展示）；click / call / offer / settle 沿用你选定的 V2 心选（CC0）。
+- 所有 MP3 均为 48kHz 立体声、320kbps CBR，V4 解码峰值 -5.47 ~ -1.22 dBFS、真峰值 -5.5 ~ -0.6 dBTP、零削波（ffmpeg 回读校验）。
+- 混音类文件在离线母带阶段做层叠、音高/包络、EQ、卷积混响、有效响度归一与限幅后编码。
+
+CC BY 4.0 署名（官方要求原文，不可删改；已在大屏常驻底栏右侧展示）：
+
+"Oculus Audio Pack 01" by Oculus VR, LLC (https://developers.meta.com/vr/downloads/package/oculus-audio-pack-1/), licensed under CC BY 4.0.
+
+当前文件映射（V4 现场调校版，2026-12-25）：
+1. open.mp3（普通箱开箱 open — V4 现场调校版：方向 B 做减法，候选 v4-open，1.15s，综合响度 -18.5 LUFS-I / 真峰值 -5.5 dBTP）
+   - 动作序列：0.00s 轻气声起音（0.14s）→ 0.14s 轻锁扣（挂锁/重锁舌高切 220Hz/轻锁回弹）→ 0.19s 亮木开盖 + 木滑 + ken_creak（0.19–0.59s）→ 0.57s 轻揭示（很轻 punch 无 sub + Cadd9 玻璃和弦 0.48s + C6/E6/G6 拨弦 + 轻铃/晶亮叮声，对齐实测箱盖动画结束 +0.561s）→ bright_short 低发送 + 0.12s 淡出（实测 20dB 衰减 0.26s）。
+   - 第三方 CC0 源层（8 个）：padlock、latch_heavy、lock_light、creak1、wood_slide、ken_creak、wy_dinghigh、gem1
+   - 原创合成层：noise_sweep(微气声) / glint(sine) / punch / gacha_chord / pluck_mono / sparkle_shower(sine) / bright_short 卷积混响 IR。
+   - 许可证：第三方源全部 CC0 1.0（免署名），明细见 licenses/CC0-1.0-V4-Sources.txt 与 音效候选来源与许可证清单V4.csv。
+
+2. chest.mp3（初始箱开箱 chest — V4 现场调校版：方向 B 做减法，候选 v4-chest，1.95s，综合响度 -15.4 LUFS-I / 真峰值 -2.7 dBTP）
+   - 动作序列：0.00s 微蓄势（4 音 C5-E5-G5-C6 短拨弦 + 0.22s 细气声）→ 0.19s 双段轻机关 → 0.25s 亮木开盖 0.46s + 木滑 + ken_creak（0.25–0.72s）→ 0.80s 轻揭示（轻 punch + 极浅短 sub -17dB + Cadd9 七音玻璃和弦 0.62s + C6–C7 四音上行 + 轻铃/钟琴，对齐实测 siChestOpen 结束 +0.815s）→ bright_short 低发送 + 18 颗正弦闪粒 + 0.18s 淡出（总长 1.95s < 开场结束 +2.50s）。
+   - 第三方 CC0 源层（9 个）：padlock、latch_heavy、lock_rel1、creak1、wood_slide、ken_creak、wy_dinghigh、gem1、sk_glockenspiel_chime
+   - 原创合成层：pluck_mono / fm_bell / noise_sweep / glint(sine) / punch / sub_boom(极浅) / gacha_chord / sparkle_shower(sine) / bright_short 卷积混响 IR。
+   - 许可证：第三方源全部 CC0 1.0（免署名）。
+
+3. coin.mp3（金额落位 / 单币轻碰 — 用户选定 coin_B，保持不变）
+   - 来源仓库: https://github.com/facebookincubator/Meta-open-sound
+   - 原始路径: Oculus Audio Pack 01 内 OBJCoin_CoinDrop_OS_01.wav（release 包 meta-spatial-audio / Oculus Audio Pack 01）
+   - 许可证: CC BY 4.0（子目录单独声明 CC BY 4.0，非仓库根 CC0），见 licenses/CC-BY-4.0-Oculus-Audio-Pack.txt
+   - 官方署名（已在常驻底栏显示）："Oculus Audio Pack 01" by Oculus VR, LLC (https://developers.meta.com/vr/downloads/package/oculus-audio-pack-1/), licensed under CC BY 4.0.（另见 licenses/Oculus-ATTRIBUTION.txt）
+
+4. tier-l1.mp3（爆金币 L1「零星数枚 · 清脆金属」— V4，候选 v4-l1，1.00s，-20.8 LUFS-I）
+   - 0.00s 轻 punch + 低通 good_thunk；art_coin3/art_coin1（高切 140Hz）+ coin_stack×2 + 12 粒硬币散点（0.03–0.65s）；D4/A4/D5 pluck + 轻铜管三和弦 + wy_dinghigh/gem1/fm_bell + 6 颗正弦闪粒；tight 0.55s 短混响 + 0.08s 淡出。无 sub、无 braam、无钱袋/摇币噪声。
+   - 第三方 CC0 源层（8 个）：good_thunk、art_coin3、art_coin1、coin_stack、wy_dinghigh、gem1、x_coins1、x_coins3
+5. tier-l2.mp3（爆金币 L2「一小把 · 清脆金属」— V4，候选 v4-l2，1.70s，-16.6 LUFS-I）
+   - 0.00s punch + 76→48Hz 短 sub（-13dB）+ good_thunk 低通 800Hz；art_coin1 + x_coins3 + art_coin2 + coin_stack×3 + 22 粒 coin_scatter；D3-A3-D4 pluck + D 大调铜管三和弦 + 440/587Hz 上行拨弦 + wy_dinghigh/gem1/2/fm_bell×2 + 14 颗正弦闪粒；tight 0.55s 短混响 + 0.14s 淡出。
+   - 第三方 CC0 源层（10 个）：good_thunk、art_coin1、x_coins3、art_coin2、coin_stack、art_coin3、x_coins1、wy_dinghigh、gem1、gem2
+6. tier-l3.mp3（爆金币 L3「满把 · 清脆金属」— V4，候选 v4-l3，2.40s，-13.1 LUFS-I）
+   - 0.00s 强 punch + 76→44Hz sub 0.50s（-9dB）+ good_thunk 低通 700Hz；art_coin1/x_coins3/art_coin2/art_coin1 + coin_stack×4 + 48 粒 coin_scatter（0.03–1.58s）；D 大调铜管三连（0.00/0.55/1.10）+ 4 音上行拨弦 + wy_dinghigh/x_bell2/gem×2/fm_bell×3 + 22+8 颗正弦闪粒；tight 0.55s 短混响 + 0.16s 淡出。
+   - 第三方 CC0 源层（11 个）：good_thunk、art_coin1、x_coins3、art_coin2、coin_stack、art_coin3、x_coins1、wy_dinghigh、x_bell2、gem1、gem2
+7. tier-l4.mp3（爆金币 L4「成堆 · 清脆金属」— V4，候选 v4-l4，3.10s，-11.1 LUFS-I）
+   - 0.00s 三音轻拨弦引子 → 0.12s punch + 78→42Hz sub 0.75s（-7.5dB）+ good_thunk；art_coin1/x_coins3/art_coin2×2/art_coin1×2 + coin_stack×4 + 115 粒 coin_scatter（0.14–2.29s）；四段铜管上行（0.12/0.72/1.10/1.50）+ 7 音上行拨弦 + wy_dinghigh/x_bell2/gem×4/fm_bell×3 + 30+12 颗正弦闪粒；tight 0.55s 短混响 + 0.20s 淡出。
+   - 第三方 CC0 源层（11 个）：good_thunk、art_coin1、x_coins3、art_coin2、coin_stack、art_coin3、x_coins1、wy_dinghigh、x_bell2、gem1、gem2
+8. tier-l5.mp3（爆金币 L5「头奖满堂 · 清脆金属」— V4，候选 v4-l5，4.00s，-10.4 LUFS-I）
+   - 0.00s 四音轻拨弦引子 → 0.20s 强 punch + 80→40Hz sub 1.00s（-6.8dB）+ good_thunk；art_coin1/2×9 + x_coins3 + coin_stack×6 + 170 粒 coin_scatter（0.22–3.27s）；四段铜管进行（0.20/0.56/0.92/1.28）+ 低八度持续和声 1.9s + 根音拨弦×5 + 10 音上行拨弦（1.28–2.40s）；wy_dinghigh/x_bell2/gem×6/fm_bell×4 + 42+18+8 颗正弦闪粒；tight 0.55s 短混响 + 0.24s 淡出。
+   - 第三方 CC0 源层（11 个）：good_thunk、art_coin1、x_coins3、art_coin2、coin_stack、art_coin3、x_coins1、wy_dinghigh、x_bell2、gem1、gem2
+   以上 1–2、4–8 均为 V4 现场调校版母带；V3 方向 A/B 完整母带保留在 sfx-candidates/v3/（说明见 音效V3设计说明与验证报告.json 与 音效试听对比-V3备份.html）；V2 方案甲母带备份在 sfx-candidates/legacy-v2/；V3 接入前的 7 个文件备份在 sfx-candidates/legacy-v3/。大屏 src/core/audio.ts 与员工/银行家端 web/common/sfx.js 使用完全相同的 5 档映射（tier 0,1→L1；2,3→L2；4→L3；5,6→L4；7→L5），V4 未改动映射与触发逻辑；未使用任何 CC BY 金币层，免署名。
+
+9. click.mp3（按钮点击 click / 员工端 tap — 用户选定 click_C）
+   - 来源仓库: https://github.com/Calinou/kenney-interface-sounds
+   - 原始路径: addons/kenney_interface_sounds/click_002.wav（Kenney Interface Sounds）
+   - 许可证: CC0 1.0，见 licenses/CC0-1.0-Kenney-Interface-Sounds.txt
+
+10. click-tick.mp3（银行家数字键盘极短点击 tick）
+    - 与 click.mp3 同源同文件（用户所选 click_C 即为 click_002），CC0 1.0。
+
+11. call.mp3（叫停提醒 call — 用户选定 call_C 铜铃 bell_01）
+    - 来源仓库: https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds
+    - 原始路径: 100-CC0-SFX/bell_01.ogg（作者 rubberduck）
+    - 许可证: CC0 1.0，见 licenses/CC0-1.0-Lavender-Rubberduck.txt
+
+12. offer.mp3（报价提示 offer — 用户选定 offer_D）
+    - 来源仓库: https://github.com/wyzowl/sfx-kit
+    - 原始路径: sounds/notifications/notification-success-chime.wav（24-bit WAV）
+    - 许可证: CC0 1.0，见 licenses/CC0-1.0-Wyzowl.txt
+
+13. settle.mp3（结算揭晓 settle — 沿用 settle_B）
+    - 来源仓库: https://github.com/wyzowl/sfx-kit
+    - 原始路径: sounds/logo-stings/sting-bright-short.wav（24-bit WAV）
+    - 许可证: CC0 1.0，见 licenses/CC0-1.0-Wyzowl.txt
+
+目录内旧文件说明：
+- coin-burst.mp3 与 coin-burst-short.mp3 为第一轮旧采样，V2 起已不再调用（保留仅作历史备份）。
+- V2 方案甲母带（原 open/chest/tier-l1..l5.mp3 共 7 个文件）已备份到 sfx-candidates/legacy-v2/；V3 接入母带已备份到 sfx-candidates/legacy-v3/；V4 完整试听页为 音效试听对比.html，V3/V2 完整试用页备份为 音效试听对比-V3备份.html、音效试听对比-V2备份.html。
+- 页面静态托管路径：/common/audio/<文件名>，MIME audio/mpeg，Cache-Control: no-cache；大屏 import 的 MP3 同时由 Vite 打包至 dist/assets/<hash>.mp3（与线上文件字节一致）。
+
+V3 素材排除与被拒项（如实记录）：
+- 未使用 FSD50K 96kbps Ogg 转码（上一轮曾用于选材，本轮不进入任何母带）。
+- 未使用 Robj1925/free-sfx-library 中 jinglescript-sfx 的 5 条 Stable Audio 3 AI 生成音效。
+- 未使用任何 CC BY 4.0 素材进入 V3 母带（Oculus coin_B 仅用于单币落位 coin.mp3）。
+- 金币层中 artisticdude / 80-CC0-RPG-SFX 为原作者发布之 48kHz 立体声 Vorbis 160kbps 原始文件（非二次转码）；其余均为 24-bit WAV / 无压缩 WAV。
+
+修改记录（CC BY 4.0 要求注明对源素材的改动）：
+- coin.mp3：Oculus OBJCoin_CoinDrop_OS_01.wav 经 25Hz 高通、线性增益归一化与短淡入淡出后编码为 320kbps MP3（未改变旋律/内容本质）。
+- 其余 CC0 文件：场景化层叠混音、变速/音高、高通低通、包络淡入淡出、卷积混响、EQ、响度归一、前视限幅与 320kbps MP3 编码；详见 音效V3设计说明与验证报告.json 中每条母带的 sequence / mix 字段。
+
+
+V4 素材排除与取舍（如实记录）：
+- V4 未新增任何第三方素材，全部复用 V3 已核实 CC0 源；未使用 CC BY 素材、未使用 AI 生成素材（jinglescript-sfx 已排除）、未使用低码率转码。
+- 取舍：开箱去掉长蓄力/金粉瀑布/转调推进与长亮混响，综合响度比 V3 B 降约 6–7 LU（换现场不抢台词、不拖下一环节）；爆金币完全移除钱袋/摇币/长串倾泻/chain_drop/噪声蓄势/braam，20–80Hz 能量占比 0%（换清脆干净金属颗粒），casino 2.9s 长混响换 tight 0.55s 短混响（换尾音干净），L4/L5 限幅在 -1.60/-1.45 dBFS 保零削波与真峰值余量（动态略压）。
+- 详见 音效V4设计说明与验证报告.json（含动画实测时长对照表、LUFS/actDb/RMS/真峰值表）。

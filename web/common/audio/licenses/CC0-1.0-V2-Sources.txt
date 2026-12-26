@@ -1,0 +1,67 @@
+V2 新增音效候选（CC0 部分）来源与许可证汇总（2026-12-25）
+
+除卡片上单独标注「CC BY 4.0」的 FoleySet fs-00345（见 CC-BY-4.0-FoleySet.txt）外，本页 V2 新增的开箱候选、五档爆金币母带（甲/乙/丙三套全部 15 个 MP3）与原始素材库其余 19 条，全部基于 CC0 1.0 Universal 素材制作，可免费用于商业项目、可修改与再分发、无需署名。
+
+CC0 1.0 Universal 法律文本：https://creativecommons.org/publicdomain/zero/1.0/
+完整 CC0 法律代码副本另见同目录 CC0-1.0-FSD50K-Field.txt（内容与 CC0 1.0 官方全文一致）。
+
+涉及的 GitHub 仓库与上游子包：
+
+一、仓库 RezAIT00/rezsfx（分支 main）
+仓库地址：https://github.com/RezAIT00/rezsfx
+音频许可总说明：https://github.com/RezAIT00/rezsfx/blob/main/SOURCES.md
+
+1. packs/studio/audio/rez-lock-release-1.wav / -2.wav / -3.wav、rez-chest-open-1.wav / -2.wav
+   - 许可：CC0 1.0（见仓库 packs/studio/README.md）
+   - 上游：Kenney RPG Audio（CC0，见同目录 CC0-1.0-Kenney-RPG-Audio.txt）、Kenney Impact Sounds 1.0（CC0，见同目录 CC0-1.0-Kenney-Impact-Sounds.txt）的层叠渲染 WAV 母带（48kHz PCM 16-bit，未做有损压缩中间转码）。
+
+2. packs/game/audio/ 下选用的游戏包（Rez SFX 声明原 Vorbis 字节保留，转码统一 FFmpeg Vorbis q5）：
+   - game-doors → qubodup「Door Open, Door Close Set」（CC0）
+     来源页：https://opengameart.org/content/door-open-door-close-set
+   - game-equipment / game-accessory → Vehicle「Fantasy Sound Effects (Tinysized SFX)」「Fantasy Accessory SFX Library」（作者附 CC0 声明）
+     来源页：https://opengameart.org/content/fantasy-sound-effects-tinysized-sfx
+   - game-rpg → artisticdude「RPG Sound Pack」（CC0）
+     来源页：https://opengameart.org/content/rpg-sound-pack
+   - game-fantasy → rubberduck「80 CC0 RPG SFX」（CC0）
+
+3. packs/field/audio/ 下 FSD50K 选段（仅选取发布者许可证记录为 CC0 1.0 的 Freesound 上传，仓库逐条记录 CC0 URI 与原始 WAV SHA-256）：
+   - 334969 Many Coins Dumped on a Wooden Surface — dominictreis — https://freesound.org/s/334969/
+   - 187145 Coins from hand into box — jankisjes — https://freesound.org/s/187145/
+   - 187144 Coins from hand to table — jankisjes — https://freesound.org/s/187144/
+   - 362759 Coins dropping on ceramic plate — tec studios — https://freesound.org/s/362759/
+   - 369701 Coin Drop Into Pot — Mrguff — https://freesound.org/s/369701/
+   - 367273 Counting coins into a bowl — tec studios — https://freesound.org/s/367273/
+   - 186356 Coffee machine returning coins — estupe — https://freesound.org/s/186356/
+   - 336578 Coins in cloth — Anthousai — https://freesound.org/s/336578/
+   FSD50K 汇编声明：Eduardo Fonseca, Xavier Favory, Jordi Pons, Frederic Font, Xavier Serra（Zenodo 4060432，汇编 CC BY 4.0）；上述入选单条录音各自均为 CC0 1.0 公共领域奉献（仓库 packs/field/NOTICE.md 说明）。
+
+4. packs/foleyset/ 仅 fs-00345 一条用于试听页原始素材库对比，采用 CC BY 4.0（见 CC-BY-4.0-FoleySet.txt 与 NOTICE），未放进默认接入游戏的五档母带甲/乙/丙中。
+
+二、仓库 Robj1925/free-sfx-library（分支 main）
+仓库地址：https://github.com/Robj1925/free-sfx-library
+逐来源许可证核查表：https://github.com/Robj1925/free-sfx-library/blob/main/LICENSE-NOTES.md（副本见同目录 CC0-1.0-Robj1925-LICENSE-NOTES.md）
+
+1. sounds/lavender-cc0-sounds/（合集 LICENSE 为 CC0 1.0，副本见 CC0-1.0-Lavender-Rubberduck.txt）
+   - bb - Toolbox Rummaging (Sept 2021)/Metal Hinge 2.wav、Good Thunk.wav
+   - BB_Retail Therapy Sample Pack/Metal Lid 1.wav、Metal Lid 5.wav
+   以上为 Ben Burnes 制作的实录拟音包，包说明原文："These sounds are public domain (Creative Commons 0)"（见 LICENSE-NOTES.md）。源 WAV 为无压缩 PCM。
+
+2. sounds/sfx-kit/（Wyzowl SFX Kit，LICENSE CC0 1.0，见同目录 CC0-1.0-Wyzowl.txt）
+   - mechanical/mechanical-lock-heavy.wav（24-bit PCM WAV）
+   - mechanical/mechanical-latch-heavy.wav（24-bit PCM WAV）
+   - money/money-coin-spin.wav（24-bit PCM WAV）
+   - money/money-coin-stack.wav（24-bit PCM WAV）
+   注：Wyzowl 部分文件为现代声学建模合成（非现场实录），非 8-bit 芯片音；本页在卡片与文案中如实注明。
+
+3. sounds/soundkit/（SoundKit，音频 LICENSE-AUDIO 为 CC0 1.0，含非 AI 检查，见同目录 CC0-1.0-SoundKit-Audio.txt）
+   - money-bag-jingle.wav（24-bit PCM WAV，Soundza 上游 https://soundza.com/sound/money-bag-jingle）
+   - small-padlock-opening.wav（24-bit PCM WAV）
+
+4. sounds/stargate-sample-pack/（整包 LICENSE 为 CC0 1.0）
+   - fugue-state-audio/found-sounds/coinshake1.wav、coinshake2.wav（Fugue State Audio 话筒实录日常物品声音，作者声明 "completely free, public domain"）
+   - karoryfer/percussion/chain_drop.wav（Karoryfer Samples 实录金属链条，CC0 整包覆盖）
+
+三、后期处理口径（保证试听与游戏内听到的文件完全一致）
+- 五档母带与分层开箱：各源层先解码至 48kHz 立体声浮点并做 25Hz 高通去直流，按片段有效电平对齐后按声像与时间点叠加；分档间按目标 RMS 响度递进（如主推甲 L1–L5 有效响度 -20.3 → -18.1 → -16.7 → -15.0 → -13.9 dB），再经前视包络限幅控制峰值上限（-2.6 dBFS）防止数字削波；最后一次性编码 libmp3lame CBR 320kbps、48kHz 立体声 MP3。
+- 原始素材库单条试听：保持原速原长，仅 25Hz 高通 + 线性响度对齐（峰值上限 -3.5 dBFS）后一次性编码 320kbps MP3。
+- 所有成品 MP3 均经浮点解码回读验证：0 个削波样本。

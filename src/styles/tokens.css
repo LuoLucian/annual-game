@@ -343,4 +343,6 @@ body { display: flex; align-items: center; justify-content: center; }
 .host-line { flex: 1; text-align: center; font-size: 21px; letter-spacing: 2px; color: var(--ink-2); }
 .host-line b { color: var(--gold-200); font-weight: 600; }
 .net-state { display: flex; align-items: center; gap: 10px; font-size: 13px; letter-spacing: 2px; color: var(--ink-4); }
+.sfx-attr { font-size: 11px; letter-spacing: .2px; white-space: nowrap; }
+.sfx-attr a { color: var(--ink-3, #c4bbae); text-decoration: underline; text-underline-offset: 2px; }
 .net-state i { width: 26px; height: 12px; border-radius: 2px; background: rgba(46, 211, 154, .5); box-shadow: 0 0 8px rgba(46, 211, 154, .4); }

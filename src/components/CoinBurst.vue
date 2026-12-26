@@ -150,7 +150,9 @@ onMounted(() => {
     { count: 132, sparks: 74, size: 28, power: 1.48, rings: 3, rain: 70, ingots: 12, dur: 5400, palette: ['#fff3c4', '#ffd166', '#ff8fa3', '#7cf0c1', '#9fc4ff', '#e2b8ff', '#ffef9f'] }
   ]
   const cfg = tier >= 0 ? levels[tier] : { count: 0, sparks: 0, size: 14, power: 1, rings: 0, rain: 0, ingots: 0, dur: 2000, palette: ['#ffe6a3'] }
-  if (tier >= 0) audio.play('coinBurst', { tier: String(tier) })
+  // 初始箱开启阶段（mode=chest）该画布固定 2.50s 后被 award 阶段替换：L4/L5 完整母带 3.10/4.00s 超出时在此 2.45s 内淡出收干净；
+  // award 阶段（完整 4.60–5.41s 动画）不设 cap，L1–L5 完整播放
+  if (tier >= 0) audio.play('coinBurst', { tier: String(tier), capMs: props.mode === 'chest' ? 2450 : undefined })
   // 最终获得金额（award）比开箱瞬间再强化一档光环，保证「拿到的那份钱」更醒目
   const ringCount = cfg.rings + (props.mode === 'award' && tier >= 0 ? 1 : 0)
   const power = cfg.power * (props.mode === 'award' ? 1.1 : 1)

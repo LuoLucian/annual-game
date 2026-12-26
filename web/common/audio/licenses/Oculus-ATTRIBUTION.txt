@@ -1,0 +1,12 @@
+Oculus Audio Pack 01 — CC BY 4.0 Attribution
+
+When redistributing these files, or anything you make with them, include this credit:
+
+"Oculus Audio Pack 01" by Oculus VR, LLC (https://developers.meta.com/vr/downloads/package/oculus-audio-pack-1/), licensed under CC BY 4.0. Files renamed to the UCS naming convention; OGG previews transcoded from the original WAVs.
+
+Source recorded in this project (GitHub):
+https://github.com/facebookincubator/Meta-open-sound/tree/a35af6ccc89efbb119778d41d12db03ecafb3889/corpora/oculus-audio-pack
+WAV masters: https://github.com/facebookincubator/Meta-open-sound/releases/tag/oculus-audio-pack-v1.0.0
+
+Full license text: CC-BY-4.0-Oculus-Audio-Pack.txt in this directory.
+Note: The default recommended game set currently enabled in this build uses only CC0 1.0 files. Oculus files are included in the audition candidates (and attribution text is required only if you enable Oculus candidates in the game).

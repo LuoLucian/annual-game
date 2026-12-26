@@ -1,33 +1,99 @@
+import openSampleUrl from '../../web/common/audio/open.mp3'
+import chestSampleUrl from '../../web/common/audio/chest.mp3'
+import coinSampleUrl from '../../web/common/audio/coin.mp3'
+import tierL1SampleUrl from '../../web/common/audio/tier-l1.mp3'
+import tierL2SampleUrl from '../../web/common/audio/tier-l2.mp3'
+import tierL3SampleUrl from '../../web/common/audio/tier-l3.mp3'
+import tierL4SampleUrl from '../../web/common/audio/tier-l4.mp3'
+import tierL5SampleUrl from '../../web/common/audio/tier-l5.mp3'
+import clickSampleUrl from '../../web/common/audio/click.mp3'
+import callSampleUrl from '../../web/common/audio/call.mp3'
+import offerSampleUrl from '../../web/common/audio/offer.mp3'
+import settleSampleUrl from '../../web/common/audio/settle.mp3'
+
 export type SfxId =
-  | 'open' // SFX-01 开箱 whoosh + 锁扣
-  | 'coin' // SFX-02 金额落位
-  | 'offer' // SFX-03 银行家报价
+  | 'open' // SFX-01 普通箱开箱（V4 现场调校版：方向 B 减法轻量，轻气声→轻锁扣→亮木开盖→轻 Cadd9 揭示 0.57s→轻微余韵，总长 1.15s）
+  | 'coin' // SFX-02 金额落位硬币轻碰（用户选定 coin_B，CC BY 4.0）
+  | 'offer' // SFX-03 银行家报价（用户选定 offer_D 双铃和弦）
+  | 'call' // SFX-03b 叫停提醒铜铃（用户选定 call_C bell_01）
   | 'vote' // SFX-04 投票更新
   | 'deal' // SFX-05 成交
   | 'nodeal' // SFX-06 继续博弈
-  | 'settle' // SFX-07 结算
+  | 'settle' // SFX-07 结算钟琴和弦
   | 'ai' // SFX-08 AI 分析
   | 'warn' // SFX-09 断网 / 异常
-  | 'chest' // SFX-10 初始箱开盖
-  | 'coinBurst' // SFX-11 爆金币（按金额分档）
-  | 'click' // SFX-12 按钮点击
+  | 'chest' // SFX-10 初始箱开箱（V4 现场调校版：方向 B 减法轻量，微琶音→轻机关→亮木开盖→轻 Cadd9 揭示 0.80s→轻余韵，总长 1.95s）
+  | 'coinBurst' // SFX-11 爆金币（V4 现场调校版：方向 A 气质去噪变清脆，L1–L5 五档母带 1.00/1.70/2.40/3.10/4.00s）
+  | 'click' // SFX-12 按钮点击（用户选定 click_C）
   | 'next' // SFX-13 进入下一桌
 
-export const SFX_NOTE = '音效为合成占位（无外部素材），落点与画面同帧'
+export const SFX_NOTE =
+  '成品音效（V4 现场调校版母带：开箱 open/chest 为方向 B 减法轻量、爆金币 L1–L5 为方向 A 气质去噪清脆版，均按实测动画时长对齐，离线 sound design，第三方源全部 CC0；单币 coin 含 CC BY 4.0：Oculus Audio Pack 01），未解码时自动回退合成兜底'
+
+interface SampleLayer {
+  key: string
+  gain: number
+  rate?: number
+  at?: number
+  pan?: number
+}
+
+const SAMPLE_URLS: Record<string, string> = {
+  open: openSampleUrl,
+  chest: chestSampleUrl,
+  coin: coinSampleUrl,
+  tierL1: tierL1SampleUrl,
+  tierL2: tierL2SampleUrl,
+  tierL3: tierL3SampleUrl,
+  tierL4: tierL4SampleUrl,
+  tierL5: tierL5SampleUrl,
+  click: clickSampleUrl,
+  call: callSampleUrl,
+  offer: offerSampleUrl,
+  settle: settleSampleUrl
+}
+
+function tierNum(tier?: string): number {
+  if (tier != null && tier.trim() !== '') {
+    const n = Number(tier)
+    if (Number.isFinite(n)) return Math.max(0, Math.min(7, Math.round(n)))
+  }
+  if (tier === 'low') return 1
+  if (tier === 'high') return 5
+  if (tier === 'max') return 7
+  return 3
+}
+
+const SAMPLE_MIN_GAP_MS: Partial<Record<SfxId, number>> = {
+  click: 35,
+  coin: 80,
+  coinBurst: 900,
+  open: 180,
+  chest: 250,
+  call: 600,
+  offer: 220,
+  settle: 600
+}
 
 /**
- * 音效引擎：全部由 WebAudio 实时合成，避免现场缺素材。
- * 现场若拿到正式音效，把 play() 内对应分支换成 AudioBufferSourceNode 即可。
- * 浏览器要求先有用户手势才能出声：默认开启，但真正出声需要第一次点击 / 按键解锁，
- * 解锁前的音效在 0.4 秒内会补播一次，之后自动保持 running。
+ * 音效引擎：开箱/爆金币/点击/叫停/报价/结算优先播放 WebAudio 采样成品（CC0），
+ * 其余辅助音保留合成；采样未下载/解码完成时自动回退原合成音，确保现场绝不哑音。
+ * 浏览器要求先有用户手势才能出声：默认开启，但真正出声需要第一次点击 / 按键解锁。
  */
 class AudioEngine {
   private ctx: AudioContext | null = null
   private master: GainNode | null = null
+  private sampleCtx: AudioContext | null = null
+  private sampleBuffers = new Map<string, AudioBuffer>()
+  private sampleLoads = new Map<string, Promise<AudioBuffer | null>>()
+  private lastSampleAt = new Map<string, number>()
   enabled = true
 
   private ensureCtx() {
-    if (this.ctx) return this.ctx
+    if (this.ctx) {
+      this.ensureSamples()
+      return this.ctx
+    }
     const Ctor =
       window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
     if (!Ctor) return null
@@ -36,11 +102,125 @@ class AudioEngine {
       this.master = this.ctx.createGain()
       this.master.gain.value = 0.5
       this.master.connect(this.ctx.destination)
+      this.ensureSamples()
     } catch {
       this.ctx = null
       this.master = null
     }
     return this.ctx
+  }
+
+  private ensureSamples() {
+    const ctx = this.ctx
+    if (!ctx) return
+    if (this.sampleCtx !== ctx) {
+      this.sampleCtx = ctx
+      this.sampleBuffers.clear()
+      this.sampleLoads.clear()
+    }
+    for (const key of Object.keys(SAMPLE_URLS)) {
+      if (this.sampleLoads.has(key)) continue
+      const p = fetch(SAMPLE_URLS[key])
+        .then((r) => {
+          if (!r.ok) throw new Error(`HTTP ${r.status}`)
+          return r.arrayBuffer()
+        })
+        .then((data) => ctx.decodeAudioData(data))
+        .then((buf) => {
+          this.sampleBuffers.set(key, buf)
+          return buf
+        })
+        .catch(() => null)
+      this.sampleLoads.set(key, p)
+      void p.then((buf) => {
+        if (!buf) {
+          setTimeout(() => {
+            if (this.sampleLoads.get(key) === p) this.sampleLoads.delete(key)
+          }, 15000)
+        }
+      })
+    }
+  }
+
+  private samplePlan(id: SfxId, opts: { pan?: number; rate?: number; tier?: string }): SampleLayer[] | null {
+    switch (id) {
+      case 'open':
+        return [{ key: 'open', gain: 1.0 }]
+      case 'chest':
+        return [{ key: 'chest', gain: 0.95 }]
+      case 'coin': {
+        const rate = opts.tier === 'max' ? 1.14 : opts.tier === 'high' ? 1.06 : 1.0
+        return [{ key: 'coin', gain: 0.95, rate, pan: opts.pan }]
+      }
+      case 'coinBurst': {
+        // V4 现场调校版 · 方向 A 气质去噪清脆 五档母带（与员工端 web/common/sfx.js 完全同映射）：
+        // 0,1→L1；2,3→L2；4→L3；5,6→L4；7→L5。每档为完整一击：轻冲击 + 硬币金属颗粒主体 + 轻和声/闪光 + tight 0.55s 短混响；时长 1.00/1.70/2.40/3.10/4.00s 逐档递增并对齐实测 CoinBurst 动画
+        const t = tierNum(opts.tier ?? 'mid')
+        const key = t <= 1 ? 'tierL1' : t <= 3 ? 'tierL2' : t === 4 ? 'tierL3' : t <= 6 ? 'tierL4' : 'tierL5'
+        return [{ key, gain: 1.0 }]
+      }
+      case 'click':
+        return [{ key: 'click', gain: 0.72, rate: opts.rate ?? 1.0 }]
+      case 'call':
+        return [{ key: 'call', gain: 0.95 }]
+      case 'offer':
+        return [{ key: 'offer', gain: 0.85 }]
+      case 'settle':
+        return [{ key: 'settle', gain: 1.0 }]
+      default:
+        return null
+    }
+  }
+
+  private playSample(id: SfxId, opts: { pan?: number; rate?: number; tier?: string; capMs?: number }): boolean {
+    const ctx = this.ctx
+    if (!ctx || !this.master) return false
+    const plan = this.samplePlan(id, opts)
+    if (!plan) return false
+    const nowMs = performance.now()
+    const minGap = SAMPLE_MIN_GAP_MS[id] ?? 0
+    const last = this.lastSampleAt.get(id) ?? -100000
+    if (nowMs - last < minGap) return true
+    const buffers = plan.map((l) => this.sampleBuffers.get(l.key))
+    if (buffers.some((b) => !b)) return false
+    this.lastSampleAt.set(id, nowMs)
+    const base = ctx.currentTime + 0.008
+    plan.forEach((layer, i) => {
+      const src = ctx.createBufferSource()
+      src.buffer = buffers[i]!
+      src.playbackRate.setValueAtTime(layer.rate ?? 1, base + (layer.at ?? 0))
+      const g = ctx.createGain()
+      g.gain.setValueAtTime(layer.gain, base + (layer.at ?? 0))
+      let tail: AudioNode = g
+      src.connect(g)
+      if (layer.pan != null && typeof ctx.createStereoPanner === 'function') {
+        const p = ctx.createStereoPanner()
+        p.pan.setValueAtTime(Math.max(-1, Math.min(1, layer.pan)), base)
+        g.connect(p)
+        tail = p
+      }
+      tail.connect(this.master!)
+      src.onended = () => {
+        try {
+          src.disconnect()
+          g.disconnect()
+          tail.disconnect()
+        } catch {
+          /* already disconnected */
+        }
+      }
+      src.start(base + (layer.at ?? 0))
+      if (opts.capMs && opts.capMs > 0) {
+        // 场景收口：在指定时长内平滑淡出并停止（用于初始箱开启阶段 CoinBurst 固定 2.50s 后切换下一环节）
+        const fadeEnd = base + opts.capMs / 1000
+        const fadeStart = Math.max(base + 0.01, fadeEnd - 0.3)
+        g.gain.cancelScheduledValues(fadeStart)
+        g.gain.setValueAtTime(layer.gain, fadeStart)
+        g.gain.linearRampToValueAtTime(0.0001, fadeEnd)
+        src.stop(fadeEnd + 0.02)
+      }
+    })
+    return true
   }
 
   /** 把 AudioContext 拉到 running（必须在用户手势里调用才会被浏览器允许） */
@@ -133,7 +313,7 @@ class AudioEngine {
     src.stop(start + dur + 0.02)
   }
 
-  play(id: SfxId, opts: { tier?: string; pan?: number } = {}) {
+  play(id: SfxId, opts: { tier?: string; pan?: number; capMs?: number } = {}) {
     if (!this.enabled) return
     const ctx = this.ensureCtx()
     if (!ctx) return
@@ -149,8 +329,9 @@ class AudioEngine {
     this.emit(id, opts)
   }
 
-  private emit(id: SfxId, opts: { tier?: string; pan?: number } = {}) {
+  private emit(id: SfxId, opts: { tier?: string; pan?: number; rate?: number; capMs?: number } = {}) {
     if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return
+    if (this.playSample(id, opts)) return
     switch (id) {
       case 'open':
         this.noise(0.42, { freq: 380, sweepTo: 2200, gain: 0.1 })
@@ -226,6 +407,11 @@ class AudioEngine {
       }
       case 'click':
         this.tone(880, 0.045, { type: 'triangle', gain: 0.06 })
+        break
+      case 'call':
+        this.tone(988, 0.14, { type: 'triangle', gain: 0.1 })
+        this.tone(1318, 0.18, { type: 'triangle', gain: 0.09, at: 0.16 })
+        this.tone(988, 0.2, { type: 'triangle', gain: 0.08, at: 0.32 })
         break
       case 'next':
         this.noise(0.34, { freq: 500, sweepTo: 1800, gain: 0.06 })

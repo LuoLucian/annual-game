@@ -1,0 +1,133 @@
+一掷千金 · 音效 V3「场景化音效设计」第三方源素材许可证清单
+生成日期：2026-12-25　范围：sfx-candidates/v3/v3a-*.mp3、v3b-*.mp3 共 14 条母带
+
+结论：全部 48 个第三方源素材均为 CC0 1.0 / Public Domain（免署名、可商用），无 CC BY 素材、无 AI 生成素材、无低码率转码。
+原创合成层（sub_boom / braam / tension_swell / noise_sweep / reverse_cymbal / punch / tom / fm_bell / pluck_mono / gacha_chord / brass_chord / glint 及卷积混响 IR）由本次离线 DSP 脚本生成，不含任何第三方录音，亦以 CC0 1.0 贡献。
+
+来源仓库与许可证依据：
+1) Robj1925/free-sfx-library  https://github.com/Robj1925/free-sfx-library
+   - sounds/soundkit/sfx/*：Soundza SoundKit 音频，CC0 1.0（仓库 licenses/soundkit/LICENSE-AUDIO）；见 licenses/CC0-1.0-SoundKit-Audio.txt
+   - sounds/sfx-kit/*：Wyzowl sfx-kit，CC0 1.0；见 licenses/CC0-1.0-Wyzowl.txt
+   - sounds/lavender-cc0-sounds/*：Ben Burnes 拟音等，CC0/公有领域；见 licenses/CC0-1.0-Lavender-Rubberduck.txt 与 CC0-1.0-Robj1925-LICENSE-NOTES.md
+   - sounds/stargate-sample-pack/*：Stargate DAW / Fugue State Audio / Karoryfer，CC0 1.0；见 licenses/CC0-1.0-Robj1925-LICENSE-NOTES.md
+   - 已排除 sounds/jinglescript-sfx/*（含 5 条 Stable Audio 3 AI 生成音效，本轮未使用）
+2) RezAIT00/rezsfx  https://github.com/RezAIT00/rezsfx
+   - packs/game/audio/rpg-inventory-coin*.ogg：artisticdude RPG Sound Pack（OpenGameArt），CC0 1.0，原作者发布 48kHz 立体声 Vorbis 160kbps
+   - packs/studio/audio/rez-chest-open-1.wav、rez-lock-release-*.wav：Rez Studio 层叠母带（上游 Kenney RPG Audio / Impact Sounds，CC0 1.0）
+3) lavenderdotpet/CC0-Public-Domain-Sounds  https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds
+   - 80-CC0-RPG-SFX/item_coins_01..04.ogg、item_gem_01.ogg；100-CC0-SFX/bell_01.ogg、bell_02.ogg、gong_02.ogg；kenney_rpgaudio/Audio/creak1.ogg
+
+本次使用的全部源文件（按 key 字母序）：
+
+[art_coin1] CC0 1.0 | 仓库: RezAIT00/rezsfx | 路径: packs/game/audio/rpg-inventory-coin.ogg | 本地文件: artisticdude-coin-1.ogg
+      说明: artisticdude RPG Sound Pack 金币串 coin（48kHz 立体声 Vorbis 160kb/s，CC0）
+[art_coin2] CC0 1.0 | 仓库: RezAIT00/rezsfx | 路径: packs/game/audio/rpg-inventory-coin-2.ogg | 本地文件: artisticdude-coin-2.ogg
+      说明: artisticdude RPG Sound Pack 金币串 coin2（48kHz 立体声 Vorbis 160kb/s，CC0）
+[art_coin3] CC0 1.0 | 仓库: RezAIT00/rezsfx | 路径: packs/game/audio/rpg-inventory-coin-3.ogg | 本地文件: artisticdude-coin-3.ogg
+      说明: artisticdude RPG Sound Pack 极短双币 coin3（48kHz 立体声 Vorbis 160kb/s，CC0）
+[bag_jingle] CC0 1.0 | 仓库: Robj1925/free-sfx-library | 路径: sounds/soundkit/sfx/money-bag-jingle.wav | 本地文件: wav_money-bag-jingle.wav
+      说明: SoundKit 24-bit WAV（Soundza，CC0） · 钱袋叮当
+[big_thump] CC0 1.0 | 仓库: Robj1925/free-sfx-library | 路径: sounds/lavender-cc0-sounds/bb - Toolbox Rummaging (Sept 2021)/Big Thump.wav | 本地文件: wav_Big_Thump.wav
+      说明: Ben Burnes 实录拟音（无压缩 WAV，作者声明 public domain / CC0） · 重物闷响 Big Thump
+[chain_drop] CC0 1.0 | 仓库: Robj1925/free-sfx-library | 路径: sounds/stargate-sample-pack/karoryfer/percussion/chain_drop.wav | 本地文件: wav_chain_drop.wav
+      说明: Karoryfer 实录金属链条散落 chain_drop（24-bit WAV，CC0）
+[coin_spin] CC0 1.0 | 仓库: Robj1925/free-sfx-library | 路径: sounds/sfx-kit/money/money-coin-spin.wav | 本地文件: wav_money-coin-spin.wav
+      说明: Wyzowl sfx-kit 24-bit WAV（程序建模合成，CC0） · 硬币旋转嗡鸣
+[coin_stack] CC0 1.0 | 仓库: Robj1925/free-sfx-library | 路径: sounds/sfx-kit/money/money-coin-stack.wav | 本地文件: rob-money-coin-stack.wav
+      说明: Wyzowl sfx-kit 24-bit WAV（程序建模合成，CC0） · 硬币叠放
+[creak1] CC0 1.0 | 仓库: RezAIT00/rezsfx | 路径: packs/studio/audio/rez-chest-open-1.wav | 本地文件: rez-chest-open-1.wav
+      说明: Rez Studio 层叠母带：橡木箱盖铰链开启（Kenney RPG/Impact 原件，CC0）
+[gem1] CC0 1.0 | 仓库: lavenderdotpet/CC0-Public-Domain-Sounds | 路径: 80-CC0-RPG-SFX/item_gem_01.ogg | 本地文件: y_item_gem_01.ogg
+      说明: 80 CC0 RPG SFX · 晶亮叮声 item_gem_01
+[good_thunk] CC0 1.0 | 仓库: Robj1925/free-sfx-library | 路径: sounds/lavender-cc0-sounds/bb - Toolbox Rummaging (Sept 2021)/Good Thunk.wav | 本地文件: wav_Good_Thunk.wav
+      说明: Ben Burnes 实录拟音（无压缩 WAV，作者声明 public domain / CC0） · 木箱厚实落位 Good Thunk
+[ken_creak] CC0 1.0 | 仓库: lavenderdotpet/CC0-Public-Domain-Sounds | 路径: kenney_rpgaudio/Audio/creak1.ogg | 本地文件: ken_creak1.ogg
+      说明: Kenney RPG Audio 木质吱呀 creak1（CC0）
+[latch_heavy] CC0 1.0 | 仓库: Robj1925/free-sfx-library | 路径: sounds/sfx-kit/mechanical/mechanical-latch-heavy.wav | 本地文件: wav_mechanical-latch-heavy.wav
+      说明: Wyzowl sfx-kit 24-bit WAV（程序建模合成，CC0） · 重锁舌卡扣
+[lock_heavy] CC0 1.0 | 仓库: Robj1925/free-sfx-library | 路径: sounds/sfx-kit/mechanical/mechanical-lock-heavy.wav | 本地文件: wav_mechanical-lock-heavy.wav
+      说明: Wyzowl sfx-kit 24-bit WAV（程序建模合成，CC0） · 机械重锁
+[lock_light] CC0 1.0 | 仓库: Robj1925/free-sfx-library | 路径: sounds/sfx-kit/mechanical/mechanical-lock-light.wav | 本地文件: wav_mechanical-lock-light.wav
+      说明: Wyzowl sfx-kit 24-bit WAV（程序建模合成，CC0） · 机械轻锁
+[lock_rel1] CC0 1.0 | 仓库: RezAIT00/rezsfx | 路径: packs/studio/audio/rez-lock-release-1.wav | 本地文件: rez-lock-release-1.wav
+      说明: Rez Studio 层叠母带（Kenney RPG/Impact 原件，CC0）
+[lock_rel2] CC0 1.0 | 仓库: RezAIT00/rezsfx | 路径: packs/studio/audio/rez-lock-release-2.wav | 本地文件: rez-lock-release-2.wav
+      说明: Rez Studio 层叠母带（Kenney RPG/Impact 原件，CC0）
+[metal_clank] CC0 1.0 | 仓库: Robj1925/free-sfx-library | 路径: sounds/lavender-cc0-sounds/BB_Retail Therapy Sample Pack/Metal Clank 1.wav | 本地文件: wav_Metal_Clank_1.wav
+      说明: Ben Burnes 实录拟音（无压缩 WAV，作者声明 public domain / CC0） · 金属撞击余鸣
+[metal_hinge2] CC0 1.0 | 仓库: Robj1925/free-sfx-library | 路径: sounds/lavender-cc0-sounds/bb - Toolbox Rummaging (Sept 2021)/Metal Hinge 2.wav | 本地文件: wav_Metal_Hinge_2.wav
+      说明: Ben Burnes 实录拟音（无压缩 WAV，作者声明 public domain / CC0） · 金属铰链
+[metal_thunk2] CC0 1.0 | 仓库: Robj1925/free-sfx-library | 路径: sounds/lavender-cc0-sounds/BB_Retail Therapy Sample Pack/Metal Thunk 2.wav | 本地文件: wav_Metal_Thunk_2.wav
+      说明: Ben Burnes 实录拟音（无压缩 WAV，作者声明 public domain / CC0） · 金属厚闷响
+[padlock] CC0 1.0 | 仓库: Robj1925/free-sfx-library | 路径: sounds/soundkit/sfx/small-padlock-opening.wav | 本地文件: soundkit-small-padlock-opening.wav
+      说明: SoundKit 24-bit WAV（Soundza，CC0）
+[rob_shake1] CC0 1.0 | 仓库: Robj1925/free-sfx-library | 路径: sounds/stargate-sample-pack/fugue-state-audio/found-sounds/coinshake1.wav | 本地文件: rob-coinshake1.wav
+      说明: Fugue State Audio 话筒实录摇币 coinshake1（24-bit WAV，CC0）
+[rob_shake2] CC0 1.0 | 仓库: Robj1925/free-sfx-library | 路径: sounds/stargate-sample-pack/fugue-state-audio/found-sounds/coinshake2.wav | 本地文件: rob-coinshake2.wav
+      说明: Fugue State Audio 话筒实录摇币 coinshake2（24-bit WAV，CC0）
+[sk_achievement_sparkle] CC0 1.0 | 仓库: Robj1925/free-sfx-library | 路径: sounds/soundkit/sfx/achievement-sparkle.wav | 本地文件: achievement-sparkle.wav
+      说明: SoundKit 24-bit WAV（Soundza 游戏/动画风格合成音效，仓库内注明 CC0） · achievement-sparkle
+[sk_airy_shimmer_riser] CC0 1.0 | 仓库: Robj1925/free-sfx-library | 路径: sounds/soundkit/sfx/airy-shimmer-riser.wav | 本地文件: airy-shimmer-riser.wav
+      说明: SoundKit 24-bit WAV（Soundza 游戏/动画风格合成音效，仓库内注明 CC0） · airy-shimmer-riser
+[sk_big_sparkle_26] CC0 1.0 | 仓库: Robj1925/free-sfx-library | 路径: sounds/soundkit/sfx/big-sparkle-26.wav | 本地文件: big-sparkle-26.wav
+      说明: SoundKit 24-bit WAV（Soundza 游戏/动画风格合成音效，仓库内注明 CC0） · big-sparkle-26
+[sk_brass_fanfare_stinger] CC0 1.0 | 仓库: Robj1925/free-sfx-library | 路径: sounds/soundkit/sfx/brass-fanfare-stinger.wav | 本地文件: brass-fanfare-stinger.wav
+      说明: SoundKit 24-bit WAV（Soundza 游戏/动画风格合成音效，仓库内注明 CC0） · brass-fanfare-stinger
+[sk_bright_bell_chime] CC0 1.0 | 仓库: Robj1925/free-sfx-library | 路径: sounds/soundkit/sfx/bright-bell-chime.wav | 本地文件: bright-bell-chime.wav
+      说明: SoundKit 24-bit WAV（Soundza 游戏/动画风格合成音效，仓库内注明 CC0） · bright-bell-chime
+[sk_cinematic_braam] CC0 1.0 | 仓库: Robj1925/free-sfx-library | 路径: sounds/soundkit/sfx/cinematic-braam.wav | 本地文件: cinematic-braam.wav
+      说明: SoundKit 24-bit WAV（Soundza 游戏/动画风格合成音效，仓库内注明 CC0） · cinematic-braam
+[sk_crystal_shimmer] CC0 1.0 | 仓库: Robj1925/free-sfx-library | 路径: sounds/soundkit/sfx/crystal-shimmer.wav | 本地文件: crystal-shimmer.wav
+      说明: SoundKit 24-bit WAV（Soundza 游戏/动画风格合成音效，仓库内注明 CC0） · crystal-shimmer
+[sk_fairy_dust_shimmer] CC0 1.0 | 仓库: Robj1925/free-sfx-library | 路径: sounds/soundkit/sfx/fairy-dust-shimmer.wav | 本地文件: fairy-dust-shimmer.wav
+      说明: SoundKit 24-bit WAV（Soundza 游戏/动画风格合成音效，仓库内注明 CC0） · fairy-dust-shimmer
+[sk_fast_ascend_riser] CC0 1.0 | 仓库: Robj1925/free-sfx-library | 路径: sounds/soundkit/sfx/fast-ascend-riser.wav | 本地文件: fast-ascend-riser.wav
+      说明: SoundKit 24-bit WAV（Soundza 游戏/动画风格合成音效，仓库内注明 CC0） · fast-ascend-riser
+[sk_glockenspiel_success_chime] CC0 1.0 | 仓库: Robj1925/free-sfx-library | 路径: sounds/soundkit/sfx/glockenspiel-success-chime.wav | 本地文件: glockenspiel-success-chime.wav
+      说明: SoundKit 24-bit WAV（Soundza 游戏/动画风格合成音效，仓库内注明 CC0） · glockenspiel-success-chime
+[sk_orchestral_tension_riser] CC0 1.0 | 仓库: Robj1925/free-sfx-library | 路径: sounds/soundkit/sfx/orchestral-tension-riser.wav | 本地文件: orchestral-tension-riser.wav
+      说明: SoundKit 24-bit WAV（Soundza 游戏/动画风格合成音效，仓库内注明 CC0） · orchestral-tension-riser
+[sk_sparkling_star_shimmer] CC0 1.0 | 仓库: Robj1925/free-sfx-library | 路径: sounds/soundkit/sfx/sparkling-star-shimmer.wav | 本地文件: sparkling-star-shimmer.wav
+      说明: SoundKit 24-bit WAV（Soundza 游戏/动画风格合成音效，仓库内注明 CC0） · sparkling-star-shimmer
+[sk_victory_fanfare_sting] CC0 1.0 | 仓库: Robj1925/free-sfx-library | 路径: sounds/soundkit/sfx/victory-fanfare-sting.wav | 本地文件: victory-fanfare-sting.wav
+      说明: SoundKit 24-bit WAV（Soundza 游戏/动画风格合成音效，仓库内注明 CC0） · victory-fanfare-sting
+[wood_rattle] CC0 1.0 | 仓库: Robj1925/free-sfx-library | 路径: sounds/lavender-cc0-sounds/BB_Retail Therapy Sample Pack/Rattling Cheap Wood 1.wav | 本地文件: wav_Rattling_Cheap_Wood_1.wav
+      说明: Ben Burnes 实录拟音（无压缩 WAV，作者声明 public domain / CC0） · 木板晃动
+[wood_slide] CC0 1.0 | 仓库: Robj1925/free-sfx-library | 路径: sounds/sfx-kit/foley/foley-wood-slide.wav | 本地文件: wav_foley-wood-slide.wav
+      说明: Wyzowl sfx-kit 24-bit WAV（程序建模合成，CC0） · 木质滑动
+[wy_chime] CC0 1.0 | 仓库: Robj1925/free-sfx-library | 路径: sounds/sfx-kit/notifications/notification-success-chime.wav | 本地文件: wy_succchime.wav
+      说明: Wyzowl sfx-kit 24-bit WAV（程序建模合成，CC0） · 双铃上行五度
+[wy_dinghigh] CC0 1.0 | 仓库: Robj1925/free-sfx-library | 路径: sounds/sfx-kit/tones/tone-ding-high.wav | 本地文件: wy_dinghigh.wav
+      说明: Wyzowl sfx-kit 24-bit WAV（程序建模合成，CC0） · 高音钟声 tone-ding-high
+[wy_dinglow] CC0 1.0 | 仓库: Robj1925/free-sfx-library | 路径: sounds/sfx-kit/tones/tone-ding-low.wav | 本地文件: wy_dinglow.wav
+      说明: Wyzowl sfx-kit 24-bit WAV（程序建模合成，CC0） · 低音钟声 tone-ding-low
+[x_bell1] CC0 1.0 | 仓库: lavenderdotpet/CC0-Public-Domain-Sounds | 路径: 100-CC0-SFX/bell_01.ogg | 本地文件: x_bell_01.ogg
+      说明: 100 CC0 SFX · 铜铃长鸣 bell_01
+[x_bell2] CC0 1.0 | 仓库: lavenderdotpet/CC0-Public-Domain-Sounds | 路径: 100-CC0-SFX/bell_02.ogg | 本地文件: x_bell_02.ogg
+      说明: 100 CC0 SFX · 清亮铜铃 bell_02
+[x_coins1] CC0 1.0 | 仓库: lavenderdotpet/CC0-Public-Domain-Sounds | 路径: 80-CC0-RPG-SFX/item_coins_01.ogg | 本地文件: x_item_coins_01.ogg
+      说明: 80 CC0 RPG SFX · item_coins_01（48kHz 立体声 Vorbis 160kb/s）
+[x_coins2] CC0 1.0 | 仓库: lavenderdotpet/CC0-Public-Domain-Sounds | 路径: 80-CC0-RPG-SFX/item_coins_02.ogg | 本地文件: x_item_coins_02.ogg
+      说明: 80 CC0 RPG SFX · item_coins_02
+[x_coins3] CC0 1.0 | 仓库: lavenderdotpet/CC0-Public-Domain-Sounds | 路径: 80-CC0-RPG-SFX/item_coins_03.ogg | 本地文件: x_item_coins_03.ogg
+      说明: 80 CC0 RPG SFX · item_coins_03
+[x_coins4] CC0 1.0 | 仓库: lavenderdotpet/CC0-Public-Domain-Sounds | 路径: 80-CC0-RPG-SFX/item_coins_04.ogg | 本地文件: x_item_coins_04.ogg
+      说明: 80 CC0 RPG SFX · item_coins_04（长串倾泻）
+[x_gong2] CC0 1.0 | 仓库: lavenderdotpet/CC0-Public-Domain-Sounds | 路径: 100-CC0-SFX/gong_02.ogg | 本地文件: x_gong_02.ogg
+      说明: 100 CC0 SFX · 铜锣 gong_02
+
+母带 → 源层映射（详见 音效候选来源与许可证清单V3.csv 与 音效V3设计说明与验证报告.json）：
+- v3a-open (普通箱开启 V3 · 赌场开大奖式): padlock, latch_heavy, lock_heavy, lock_rel1, good_thunk, creak1, wood_slide, big_thump, metal_thunk2, metal_clank, wy_dinglow, art_coin3, sk_cinematic_braam, x_bell1, wy_dinghigh, gem1
+- v3a-chest (初始箱开启 V3 · 赌场开大奖式): padlock, latch_heavy, lock_heavy, lock_rel2, good_thunk, metal_hinge2, creak1, wood_slide, wood_rattle, big_thump, metal_thunk2, metal_clank, x_gong2, x_bell1, wy_dinglow, art_coin1, art_coin3, sk_cinematic_braam, sk_brass_fanfare_stinger, wy_dinghigh, gem1, sk_bright_bell_chime
+- v3a-l1 (爆金币 L1「零星数枚」· 赌场开大奖式): good_thunk, art_coin3, bag_jingle, coin_stack, wy_dinghigh
+- v3a-l2 (爆金币 L2「一小把落盘」· 赌场开大奖式): good_thunk, metal_thunk2, art_coin1, x_coins3, bag_jingle, art_coin3, x_coins1, wy_dinghigh
+- v3a-l3 (爆金币 L3「满把倾泻」· 赌场开大奖式): big_thump, metal_clank, x_coins4, rob_shake1, art_coin1, art_coin2, bag_jingle, chain_drop, art_coin3, x_coins1, x_coins3, x_coins2, wy_dinghigh, gem1
+- v3a-l4 (爆金币 L4「成堆金币瀑布」· 赌场开大奖式): big_thump, metal_thunk2, metal_clank, x_coins4, rob_shake1, rob_shake2, art_coin2, art_coin1, bag_jingle, chain_drop, art_coin3, x_coins1, x_coins3, x_coins2, x_bell1, wy_dinghigh
+- v3a-l5 (爆金币 L5「终极大奖·满堂金雨」· 赌场开大奖式): sk_orchestral_tension_riser, big_thump, metal_clank, x_gong2, x_bell1, wy_dinglow, sk_victory_fanfare_sting, x_coins4, rob_shake1, rob_shake2, art_coin2, art_coin1, bag_jingle, chain_drop, art_coin3, x_coins1, x_coins3, x_coins2
+- v3b-open (普通箱开启 V3 · 抽卡爆金光式): sk_airy_shimmer_riser, padlock, latch_heavy, lock_light, creak1, wood_slide, ken_creak, gem1, wy_dinghigh, sk_big_sparkle_26, sk_fairy_dust_shimmer, sk_crystal_shimmer
+- v3b-chest (初始箱开启 V3 · 抽卡爆金光式): sk_airy_shimmer_riser, coin_spin, padlock, latch_heavy, lock_rel1, creak1, wood_slide, ken_creak, wy_dinghigh, gem1, x_bell2, chain_drop, sk_big_sparkle_26, sk_fairy_dust_shimmer, sk_crystal_shimmer, sk_sparkling_star_shimmer, sk_achievement_sparkle
+- v3b-l1 (爆金币 L1「轻响闪金」· 抽卡爆金光式): art_coin3, x_coins1, sk_big_sparkle_26
+- v3b-l2 (爆金币 L2「金珠连闪」· 抽卡爆金光式): art_coin1, x_coins3, bag_jingle, art_coin3, x_coins1, wy_dinghigh, sk_big_sparkle_26, sk_crystal_shimmer
+- v3b-l3 (爆金币 L3「金光绽开」· 抽卡爆金光式): x_coins4, art_coin1, art_coin2, x_coins3, bag_jingle, chain_drop, art_coin3, x_coins1, x_coins2, wy_dinghigh, gem1, sk_big_sparkle_26, sk_fairy_dust_shimmer, sk_crystal_shimmer
+- v3b-l4 (爆金币 L4「金雨爆发」· 抽卡爆金光式): x_coins4, rob_shake2, art_coin2, art_coin1, bag_jingle, chain_drop, art_coin3, x_coins1, x_coins3, x_coins2, wy_dinghigh, gem1, x_bell2, sk_big_sparkle_26, sk_fairy_dust_shimmer, sk_crystal_shimmer, sk_sparkling_star_shimmer
+- v3b-l5 (爆金币 L5「传说级金光·皇家进行」· 抽卡爆金光式): coin_spin, sk_fast_ascend_riser, x_coins4, rob_shake1, rob_shake2, art_coin2, art_coin1, bag_jingle, chain_drop, gem1, art_coin3, x_coins1, x_coins3, x_coins2, wy_dinghigh, x_bell2, wy_chime, sk_glockenspiel_success_chime, sk_big_sparkle_26, sk_fairy_dust_shimmer, sk_crystal_shimmer, sk_sparkling_star_shimmer

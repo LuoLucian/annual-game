@@ -115,6 +115,10 @@ watch(opened, (now, before) => {
     triggerQuoteUnlock()
   }
 })
+// 银行家触发「我要报价」叫停时，大屏响铜铃提示全场
+watch(called, (now, before) => {
+  if (now && !before) audio.play('call')
+})
 
 onUnmounted(() => {
   timers.forEach(clearTimeout)

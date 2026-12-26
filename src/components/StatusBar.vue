@@ -42,6 +42,10 @@ function onSfx() {
     <div class="net-state">
       <i :style="online ? '' : 'background:rgba(240,201,122,.7);box-shadow:0 0 8px rgba(240,201,122,.5)'"></i>
       <span>{{ online ? '实时连接正常' : '同步中 · 保留最后数据' }}</span>
+      <span class="sfx-attr" title='"Oculus Audio Pack 01" by Oculus VR, LLC (https://developers.meta.com/vr/downloads/package/oculus-audio-pack-1/), licensed under CC BY 4.0.'>
+        <a href="https://developers.meta.com/vr/downloads/package/oculus-audio-pack-1/" target="_blank" rel="noopener">Oculus Audio Pack 01</a>
+        (Oculus VR, LLC · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> · <a href="/common/audio/ATTRIBUTION.txt" target="_blank" rel="noopener">完整署名</a>)
+      </span>
       <span class="build-tag">{{ BUILD_TAG }}</span>
     </div>
     <button
